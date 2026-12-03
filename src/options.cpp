@@ -1572,6 +1572,13 @@ Options::Options()
     m_slurUnderByInk.Init(false);
     this->Register(&m_slurUnderByInk, "slurUnderByInk", &m_generalLayout);
 
+    m_slurTupletNumByFinalCurve.SetInfo("Slur tuplet number by final curve",
+        "A tuplet number left out of a slur's collisions because it stood wholly beyond the slur as first drawn is "
+        "weighed again once the slur has been lifted for what else it spans; without this the lifted slur is drawn "
+        "through the number");
+    m_slurTupletNumByFinalCurve.Init(false);
+    this->Register(&m_slurTupletNumByFinalCurve, "slurTupletNumByFinalCurve", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);

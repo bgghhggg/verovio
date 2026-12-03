@@ -383,10 +383,22 @@ AdjustTupletWithSlursFunctor::AdjustTupletWithSlursFunctor(Doc *doc) : DocFuncto
 FunctorCode AdjustTupletWithSlursFunctor::VisitTuplet(Tuplet *tuplet)
 {
     TupletBracket *tupletBracket = vrv_cast<TupletBracket *>(tuplet->GetFirst(TUPLET_BRACKET));
+    TupletNum *tupletNum = vrv_cast<TupletNum *>(tuplet->GetFirst(TUPLET_NUM));
+
+    // A number on its own that a slur left out of its collisions (it stood beyond the slur as first drawn) and was
+    // then lifted into: moved out of the finished slur, by half a staff space
+    if (tupletNum && !tupletNum->GetAlignedBracket() && !tuplet->GetPassingSlurs().empty()) {
+        const Staff *numStaff = tuplet->GetAncestorStaff(RESOLVE_CROSS_STAFF);
+        const int numMargin = m_doc->GetDrawingUnit(numStaff->m_drawingStaffSize);
+        for (auto curve : tuplet->GetPassingSlurs()) {
+            const int shift = tupletNum->Intersects(curve, CONTENT, numMargin);
+            if (shift != 0) tupletNum->SetDrawingYRel(tupletNum->GetDrawingYRel() + shift);
+        }
+    }
+
     if (!tupletBracket || tuplet->GetInnerSlurs().empty()) {
         return FUNCTOR_SIBLINGS;
     }
-    TupletNum *tupletNum = vrv_cast<TupletNum *>(tuplet->GetFirst(TUPLET_NUM));
 
     const Staff *staff = tuplet->GetAncestorStaff(RESOLVE_CROSS_STAFF);
     const int margin = m_doc->GetDrawingUnit(staff->m_drawingStaffSize) / 2;

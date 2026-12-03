@@ -89,7 +89,19 @@ public:
     ///@{
     const std::set<const FloatingCurvePositioner *> &GetInnerSlurs() const { return m_innerSlurs; }
     void AddInnerSlur(const FloatingCurvePositioner *slur) { m_innerSlurs.insert(slur); }
-    void ResetInnerSlurs() { m_innerSlurs.clear(); }
+    void ResetInnerSlurs()
+    {
+        m_innerSlurs.clear();
+        m_passingSlurs.clear();
+    }
+    ///@}
+
+    /**
+     * @name Getter and setter for the slurs that left the number out and may have been lifted into it.
+     */
+    ///@{
+    const std::set<const FloatingCurvePositioner *> &GetPassingSlurs() const { return m_passingSlurs; }
+    void AddPassingSlur(const FloatingCurvePositioner *slur) { m_passingSlurs.insert(slur); }
     ///@}
 
     /**
@@ -165,6 +177,8 @@ private:
     Beam *m_numAlignedBeam;
     /** The slurs avoided by the tuplet, set during drawing */
     std::set<const FloatingCurvePositioner *> m_innerSlurs;
+    /** The slurs that left the tuplet number out of their collisions (slurTupletNumByFinalCurve) */
+    std::set<const FloatingCurvePositioner *> m_passingSlurs;
 };
 
 } // namespace vrv

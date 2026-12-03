@@ -771,6 +771,7 @@ public:
     OptionBool m_slurAccidByShape;
     OptionBool m_slurArticByDrawnPlace;
     OptionBool m_slurUnderByInk;
+    OptionBool m_slurTupletNumByFinalCurve;
     OptionDbl m_slurSymmetry;
     OptionInt m_spacingBraceGroup;
     OptionInt m_spacingBracketGroup;

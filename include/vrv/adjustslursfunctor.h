@@ -98,6 +98,9 @@ private:
     // Discard certain spanned elements
     void FilterSpannedElements(const BezierCurve &bezierCurve, int margin) const;
 
+    // Take back the tuplet numbers left out as beyond the curve that the curve now reaches; true if any
+    bool RestoreTupletNums(const BezierCurve &bezierCurve, int margin) const;
+
     // Detect collisions near the endpoints
     NearEndCollision DetectCollisionsNearEnd(const BezierCurve &bezierCurve, int margin) const;
 

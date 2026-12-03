@@ -14,6 +14,7 @@
 #include "slur.h"
 #include "staff.h"
 #include "system.h"
+#include "tuplet.h"
 #include "verticalaligner.h"
 
 //----------------------------------------------------------------------------
@@ -212,6 +213,36 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
     m_currentCurve->UpdatePoints(bezier);
     m_currentCurve->SetRequestedStaffSpace(adjustment.requestedStaffSpace);
 
+    // A tuplet number that stood wholly beyond the first curve was left out in step 1. The curve has since been lifted
+    // for what else it spans: where it now reaches such a number, and clearing the number asks little of the curve, the
+    // number is an obstacle like any other, and the ends and the control points are shifted once more for it. (A
+    // number it would cost too much to clear is moved out of the curve instead, in AdjustTupletWithSlursFunctor.)
+    if (m_doc->GetOptions()->m_slurTupletNumByFinalCurve.GetValue()) {
+        for (int pass = 0; (pass < 2) && this->RestoreTupletNums(bezier, margin); ++pass) {
+            std::tie(endPointShiftLeft, endPointShiftRight) = this->CalcEndPointShift(bezier, flexibility, margin);
+            this->ApplyEndPointShift(bezier, endPointShiftLeft, endPointShiftRight);
+            const ControlPointAdjustment again = this->CalcControlPointVerticalShift(bezier, symmetry, margin);
+            const int againLeft = (bezier.IsLeftControlAbove() == again.moveUpwards) ? 1 : -1;
+            bezier.SetLeftControlHeight(bezier.GetLeftControlHeight() + againLeft * again.leftShift);
+            const int againRight = (bezier.IsRightControlAbove() == again.moveUpwards) ? 1 : -1;
+            bezier.SetRightControlHeight(bezier.GetRightControlHeight() + againRight * again.rightShift);
+            bezier.UpdateControlPoints();
+            m_currentCurve->UpdatePoints(bezier);
+            m_currentCurve->SetRequestedStaffSpace(
+                std::max(m_currentCurve->GetRequestedStaffSpace(), again.requestedStaffSpace));
+        }
+        // What is still left out is handed to its tuplet, which moves the number if the finished curve meets it
+        for (CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
+            if (!spannedElement->m_beyond || !spannedElement->m_discarded) continue;
+            const LayerElement *tupletNum = dynamic_cast<const LayerElement *>(spannedElement->m_boundingBox);
+            const Object *parent = tupletNum ? tupletNum->GetParent() : NULL;
+            if (parent && parent->Is(TUPLET)) {
+                // Exceptional case where the slur actually modifies a spanned element
+                const_cast<Tuplet *>(vrv_cast<const Tuplet *>(parent))->AddPassingSlur(m_currentCurve);
+            }
+        }
+    }
+
     // STEP 6: Adjust the slur shape
     // Through the control point adjustments in step 4 and 5 it can happen that the slur looses its desired shape.
     // We correct the shape if the slur is too flat or not convex.
@@ -312,9 +343,41 @@ void AdjustSlursFunctor::FilterSpannedElements(const BezierCurve &bezierCurve, i
             // Ignore tuplet numbers
             if (layerElement && layerElement->Is(TUPLET_NUM)) {
                 spannedElement->m_discarded = true;
+                spannedElement->m_beyond = true;
             }
         }
     }
+}
+
+bool AdjustSlursFunctor::RestoreTupletNums(const BezierCurve &bezierCurve, int margin) const
+{
+    if (bezierCurve.p1.x >= bezierCurve.p2.x) return false;
+    const double dist = bezierCurve.p2.x - bezierCurve.p1.x;
+    // The lift a number may ask of the control points, as a part of the curve's length
+    const double afford = 0.15;
+
+    bool restored = false;
+    const ArrayOfCurveSpannedElements *spannedElements = m_currentCurve->GetSpannedElements();
+    for (CurveSpannedElement *spannedElement : *spannedElements) {
+        if (!spannedElement->m_beyond || !spannedElement->m_discarded) continue;
+        const BoundingBox *box = spannedElement->m_boundingBox;
+        bool discard = false;
+        const int intersection
+            = m_currentCurve->CalcDirectionalAdjustment(box, spannedElement->m_isBelow, discard, margin);
+        const int elementHeight = std::abs(box->GetSelfTop() - box->GetSelfBottom());
+        // Still beyond the curve, by half the margin or more: it stays out
+        if (intersection >= elementHeight + margin + margin / 2) continue;
+        // What clearing it asks of the control points, against the length of the curve: a number by an end, or over
+        // a short curve, would stand the curve on end
+        const double ratio = ((box->GetSelfLeft() + box->GetSelfRight()) / 2.0 - bezierCurve.p1.x) / dist;
+        if ((ratio <= 0.1) || (ratio >= 0.9)) continue;
+        const double lift = intersection / (3.0 * ratio * (1.0 - ratio));
+        if (lift > afford * dist) continue;
+        spannedElement->m_discarded = false;
+        spannedElement->m_beyond = false;
+        restored = true;
+    }
+    return restored;
 }
 
 NearEndCollision AdjustSlursFunctor::DetectCollisionsNearEnd(const BezierCurve &bezierCurve, int margin) const

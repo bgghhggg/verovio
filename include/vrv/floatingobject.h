@@ -491,6 +491,7 @@ public:
         m_boundingBox = NULL;
         m_discarded = false;
         m_isBelow = true;
+        m_beyond = false;
     }
     virtual ~CurveSpannedElement() {}
 
@@ -498,6 +499,8 @@ public:
     const BoundingBox *m_boundingBox;
     bool m_discarded;
     bool m_isBelow;
+    /** A tuplet number discarded because it stood wholly beyond the curve as the curve was first drawn */
+    bool m_beyond;
 };
 
 } // namespace vrv
