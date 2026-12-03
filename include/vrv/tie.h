@@ -103,6 +103,10 @@ private:
     curvature_CURVEDIR GetPreferredCurveDirection(const Layer *layer, const Note *note, const Chord *startParentChord,
         data_STEMDIRECTION noteStemDir, bool isAboveStaffCenter) const;
 
+    // With tieHeightByLength: the height of the control points for a tie of that length with its tips at tipY, the
+    // middle of the tie kept clear of the staff lines (the height given is kept if no other one is)
+    int CalcHeightByLength(const Doc *doc, const Staff *staff, int tipY, int length, int ySign, int height) const;
+
     // Update tie positioning based on the overlaps with possible layerElements such as dots/flags
     void UpdateTiePositioning(const FloatingCurvePositioner *curve, Point bezier[4], const LayerElement *durElement,
         const Note *startNote, int height, curvature_CURVEDIR drawingCurveDir) const;

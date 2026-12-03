@@ -10,6 +10,7 @@
 //----------------------------------------------------------------------------
 
 #include <cassert>
+#include <cmath>
 
 //----------------------------------------------------------------------------
 
@@ -223,8 +224,11 @@ bool Tie::CalculatePosition(const Doc *doc, const Staff *staff, int x1, int x2, 
 
     // adjust the 'height' of the bezier based on the width of staff lines to make sure that the tie does not overlap
     // with them
-    const int height = (1.6 - doc->GetOptions()->m_staffLineWidth.GetValue()) * drawingUnit;
+    const int fixedHeight = (1.6 - doc->GetOptions()->m_staffLineWidth.GetValue()) * drawingUnit;
     const int distance = endPoint.x - startPoint.x;
+    const bool heightByLength = doc->GetOptions()->m_tieHeightByLength.GetValue();
+    int height = fixedHeight;
+    if (heightByLength) height = this->CalcHeightByLength(doc, staff, startPoint.y, distance, ySign, fixedHeight);
 
     // control points
     Point c1, c2;
@@ -251,7 +255,14 @@ bool Tie::CalculatePosition(const Doc *doc, const Staff *staff, int x1, int x2, 
     curve->UpdateCurveParams(bezier, thickness, drawingCurveDir);
 
     if ((!startParentChord || isOuterChordNote) && durElement && (spanningType != SPANNING_END)) {
+        const Point before = bezier[0];
         this->UpdateTiePositioning(curve, bezier, durElement, note1, drawingUnit, drawingCurveDir);
+        // The tie moved or lost some of its length: its height is looked at again
+        if (heightByLength && ((bezier[0].y != before.y) || (bezier[0].x != before.x))) {
+            height = this->CalcHeightByLength(doc, staff, bezier[0].y, bezier[3].x - bezier[0].x, ySign, fixedHeight);
+            bezier[1].y = bezier[0].y + ySign * height;
+            bezier[2].y = bezier[3].y + ySign * height;
+        }
         curve->UpdateCurveParams(bezier, thickness, drawingCurveDir);
     }
     if (!startParentChord && !endParentChord && note1 && note2 && (spanningType == SPANNING_START_END)) {
@@ -474,6 +485,42 @@ bool Tie::CalculateXPosition(const Doc *doc, const Staff *staff, const Chord *st
     }
 
     return adjustVertically;
+}
+
+int Tie::CalcHeightByLength(const Doc *doc, const Staff *staff, int tipY, int length, int ySign, int height) const
+{
+    const int unit = doc->GetDrawingUnit(staff->m_drawingStaffSize);
+    if ((unit <= 0) || (length <= 0)) return height;
+
+    // The height of the middle of a tie of that length: the curve LilyPond draws ties and slurs by, with a limit of
+    // one space and a ratio of a third. A tie of two spaces is about as high as the fixed height makes every tie
+    const double space = 2.0 * unit;
+    const double pi = 3.14159265358979;
+    const double wanted = (2.0 / pi) * std::atan(pi * (length / space) / 6.0) * space;
+
+    // The middle of the tie keeps clear of the staff lines, as the fixed height keeps it
+    const int staffTop = staff->GetDrawingY();
+    const double clearance = 0.4 * unit;
+    auto isClear = [&](double middle) {
+        const double y = tipY + ySign * middle;
+        for (int line = 0; line < staff->m_drawingLines; ++line) {
+            if (std::abs(y - (staffTop - line * space)) < clearance) return false;
+        }
+        return true;
+    };
+
+    // From the height wanted towards the fixed height, the first one that is clear: a short tie is never flatter than
+    // the curve asks nor a long one fuller, and none is further from the fixed height than the curve is. None is
+    // under a quarter of a space. The control points are a third higher than the middle of the curve
+    const double fixed = 0.75 * height;
+    const double step = unit / 10.0;
+    const double least = unit / 2.0;
+    const int steps = static_cast<int>(std::abs(fixed - wanted) / step);
+    for (int i = 0; i <= steps; ++i) {
+        const double middle = (fixed > wanted) ? (wanted + i * step) : (wanted - i * step);
+        if ((middle >= least) && isClear(middle)) return static_cast<int>(std::lround(middle / 0.75));
+    }
+    return height;
 }
 
 curvature_CURVEDIR Tie::GetPreferredCurveDirection(const Layer *layer, const Note *note, const Chord *startParentChord,

@@ -1631,6 +1631,11 @@ Options::Options()
     m_tieMinLength.Init(2.0, 0.0, 10.0);
     this->Register(&m_tieMinLength, "tieMinLength", &m_generalLayout);
 
+    m_tieHeightByLength.SetInfo("Tie height by length",
+        "Give a tie a height that follows its length, flatter when short and fuller when long, clear of the staff lines");
+    m_tieHeightByLength.Init(false);
+    this->Register(&m_tieHeightByLength, "tieHeightByLength", &m_generalLayout);
+
     m_tupletAngledOnBeams.SetInfo("Tuplet angled on beams", "Tuplet brackets angled on beams only");
     m_tupletAngledOnBeams.Init(false);
     this->Register(&m_tupletAngledOnBeams, "tupletAngledOnBeams", &m_generalLayout);
