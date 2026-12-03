@@ -1283,6 +1283,11 @@ Options::Options()
     m_beamSnap.Init(false);
     this->Register(&m_beamSnap, "beamSnap", &m_generalLayout);
 
+    m_beamDamping.SetInfo("Beam damping",
+        "Let a beam slope no more than its notes do, damped as 0.6 * tanh(damping * slope) / damping (0 for off)");
+    m_beamDamping.Init(0.0, 0.0, 10.0);
+    this->Register(&m_beamDamping, "beamDamping", &m_generalLayout);
+
     m_bracketThickness.SetInfo("Bracket thickness", "The thickness of the system bracket");
     m_bracketThickness.Init(1.0, 0.5, 2.0);
     this->Register(&m_bracketThickness, "bracketThickness", &m_generalLayout);

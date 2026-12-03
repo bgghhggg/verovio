@@ -894,6 +894,24 @@ int BeamSegment::CalcBeamSlopeStep(
         shortStep = false;
     }
 
+    // With beamDamping: the slope the notes ask for (their interval over the length of the beam), damped as
+    // LilyPond damps it, is the most the beam may slope. To the quarter of a space, never flat, and never three
+    // quarters, which no beam can take within the staff without a wedge. The quarter of a space is the short step,
+    // placed as the short step is, and as above not for values shorter than a 16th, which take half a space
+    const double damping = doc->GetOptions()->m_beamDamping.GetValue();
+    if ((damping > 0.0) && (noteStep > 0) && (dist > 0) && (beamInterface->m_drawingPlace != BEAMPLACE_mixed)) {
+        const double slope = static_cast<double>(noteStep) / dist;
+        const double damped = 0.6 * tanh(damping * slope) / damping * dist;
+        const int quarterSpace = unit / 2;
+        const int fewest = (dur >= DURATION_32) ? 2 : 1;
+        int quarters = std::max(fewest, static_cast<int>(std::lround(damped / quarterSpace)));
+        if ((quarters % 4) == 3) --quarters;
+        if ((quarterSpace > 0) && (quarters * quarterSpace < step)) {
+            step = quarters * quarterSpace;
+            shortStep = (quarters == 1);
+        }
+    }
+
     return step;
 }
 
@@ -999,10 +1017,27 @@ void BeamSegment::CalcAdjustSlope(const Staff *staff, const Doc *doc, BeamDrawin
     // We can actually tolerate a stem slightly shorter within the beam
     refLen -= unit;
 
+    // With beamDamping a step between 2 and 4 units stands for the step of 4 units. The stems are looked at as that
+    // step would leave them, so that where it would have been reduced to 2 units this one is too: a beam that
+    // sloped is never steeper for the damping
+    int undamped = 0;
+    const BeamElementCoord *anchor = NULL;
+    const int dist = m_lastNoteOrChord->m_x - m_firstNoteOrChord->m_x;
+    if ((doc->GetOptions()->m_beamDamping.GetValue() > 0.0) && (step > 2 * unit) && (step < 4 * unit) && (dist > 0)) {
+        if (beamInterface->m_drawingPlace == BEAMPLACE_above) {
+            anchor = (m_beamSlope > 0.0) ? m_lastNoteOrChord : m_firstNoteOrChord;
+        }
+        else if (beamInterface->m_drawingPlace == BEAMPLACE_below) {
+            anchor = (m_beamSlope < 0.0) ? m_lastNoteOrChord : m_firstNoteOrChord;
+        }
+        undamped = 4 * unit - step;
+    }
+
     bool lengthen = false;
     for (BeamElementCoord *coord : m_beamElementCoordRefs) {
         if (coord->m_stem && coord->m_closestNote) {
-            const int len = abs(coord->m_yBeam - coord->m_closestNote->GetDrawingY());
+            int len = abs(coord->m_yBeam - coord->m_closestNote->GetDrawingY());
+            if (anchor) len -= undamped * abs(coord->m_x - anchor->m_x) / dist;
             if (len < refLen) {
                 lengthen = true;
                 break;
@@ -1020,26 +1055,28 @@ void BeamSegment::CalcAdjustSlope(const Staff *staff, const Doc *doc, BeamDrawin
     // We need to lengthen the stems
     if (lengthen) {
         // First if the slope step is 4 units (or more?) reduce it to 2 units and try again (recursive call)
-        if (step >= 4 * unit) {
+        // (With beamDamping the step can be 2.5 or 3 units: these are reduced to 2 units in the same way)
+        if (step > 2 * unit) {
+            const int reduce = step - 2 * unit;
             step = 2 * unit;
             if (beamInterface->m_drawingPlace == BEAMPLACE_above) {
                 // upwards
                 if (m_beamSlope > 0.0) {
-                    m_firstNoteOrChord->m_yBeam += 2 * unit;
+                    m_firstNoteOrChord->m_yBeam += reduce;
                 }
                 // downwards
                 else {
-                    m_lastNoteOrChord->m_yBeam += 2 * unit;
+                    m_lastNoteOrChord->m_yBeam += reduce;
                 }
             }
             else if (beamInterface->m_drawingPlace == BEAMPLACE_below) {
                 // downwards
                 if (m_beamSlope < 0.0) {
-                    m_firstNoteOrChord->m_yBeam -= 2 * unit;
+                    m_firstNoteOrChord->m_yBeam -= reduce;
                 }
                 // upwards
                 else {
-                    m_lastNoteOrChord->m_yBeam -= 2 * unit;
+                    m_lastNoteOrChord->m_yBeam -= reduce;
                 }
             }
 
