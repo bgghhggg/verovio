@@ -134,6 +134,9 @@ private:
     // Helper to adjust position of starting point to make sure that beam start-/endpoints touch the staff lines
     void CalcAdjustPosition(const Staff *staff, const Doc *doc, const BeamDrawingInterface *beamInterface);
 
+    // With beamSnap: move the beam so that its ends leave no white wedge against a staff line
+    void CalcSnapToStaffLines(const Staff *staff, const Doc *doc, const BeamDrawingInterface *beamInterface);
+
     void CalcBeamPlace(const Layer *layer, BeamDrawingInterface *beamInterface, data_BEAMPLACE place);
 
     /**

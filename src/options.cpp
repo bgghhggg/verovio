@@ -1278,6 +1278,11 @@ Options::Options()
     m_beamMixedStemMin.Init(3.5, 1.0, 8.0);
     this->Register(&m_beamMixedStemMin, "beamMixedStemMin", &m_generalLayout);
 
+    m_beamSnap.SetInfo("Beam snap",
+        "Move a beam by up to half a staff space so that its ends leave no white wedge against a staff line");
+    m_beamSnap.Init(false);
+    this->Register(&m_beamSnap, "beamSnap", &m_generalLayout);
+
     m_bracketThickness.SetInfo("Bracket thickness", "The thickness of the system bracket");
     m_bracketThickness.Init(1.0, 0.5, 2.0);
     this->Register(&m_bracketThickness, "bracketThickness", &m_generalLayout);

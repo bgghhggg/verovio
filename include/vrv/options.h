@@ -705,6 +705,7 @@ public:
     OptionInt m_beamMaxSlope;
     OptionBool m_beamMixedPreserve;
     OptionDbl m_beamMixedStemMin;
+    OptionBool m_beamSnap;
     OptionDbl m_bracketThickness;
     OptionBool m_breaksNoWidow;
     OptionBool m_breaksScoreDefWidth;

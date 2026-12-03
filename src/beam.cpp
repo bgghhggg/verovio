@@ -961,6 +961,8 @@ void BeamSegment::CalcBeamPosition(
     }
 
     if (!beamInterface->m_crossStaffContent) this->AdjustBeamToLedgerLines(doc, staff, beamInterface, isHorizontal);
+
+    if (doc->GetOptions()->m_beamSnap.GetValue()) this->CalcSnapToStaffLines(staff, doc, beamInterface);
 }
 
 void BeamSegment::CalcAdjustSlope(const Staff *staff, const Doc *doc, BeamDrawingInterface *beamInterface, int &step)
@@ -1114,6 +1116,107 @@ void BeamSegment::CalcAdjustPosition(const Staff *staff, const Doc *doc, const B
     m_firstNoteOrChord->m_yBeam += adjust;
 
     this->CalcSetValues();
+}
+
+void BeamSegment::CalcSnapToStaffLines(const Staff *staff, const Doc *doc, const BeamDrawingInterface *beamInterface)
+{
+    if (m_beamElementCoordRefs.size() < 2) return;
+    if (beamInterface->m_cueSize || beamInterface->m_crossStaffContent) return;
+    const bool above = (beamInterface->m_drawingPlace == BEAMPLACE_above);
+    if (!above && (beamInterface->m_drawingPlace != BEAMPLACE_below)) return;
+
+    const int unit = doc->GetDrawingUnit(staff->m_drawingStaffSize);
+    const int black = beamInterface->m_beamWidthBlack;
+    const int pitch = beamInterface->m_beamWidth;
+    const int quarterSpace = unit / 2;
+    if ((quarterSpace <= 0) || (black <= 0)) return;
+    const double space = 2.0 * unit;
+    const int staffTop = staff->GetDrawingY();
+    const int staffBottom = staffTop - doc->GetDrawingStaffSize(staff->m_drawingStaffSize);
+
+    // The lines of the beam that run its whole length (as many as its longest note has), and its shortest stem
+    int lines = 0;
+    int shortestStem = VRV_UNSET;
+    for (const BeamElementCoord *coord : m_beamElementCoordRefs) {
+        if (!coord->m_stem || !coord->m_closestNote) continue;
+        const int count = std::max(1, static_cast<int>(coord->m_dur) - static_cast<int>(DURATION_4));
+        lines = (lines == 0) ? count : std::min(lines, count);
+        const int length = std::abs(coord->m_yBeam - coord->m_closestNote->GetDrawingY());
+        if ((shortestStem == VRV_UNSET) || (length < shortestStem)) shortestStem = length;
+    }
+    if (lines == 0) return;
+
+    const BeamElementCoord *left = m_beamElementCoordRefs.front();
+    const BeamElementCoord *right = m_beamElementCoordRefs.back();
+    const int rise = right->m_yBeam - left->m_yBeam;
+    const int direction = (rise > unit / 8) ? 1 : ((rise < -unit / 8) ? -1 : 0);
+
+    // The top edge of a line of the beam at one of its ends, the beam moved by a shift
+    auto topEdge = [&](const BeamElementCoord *coord, int line, int shift) {
+        const int outer = coord->m_yBeam + shift;
+        return above ? (outer - line * pitch) : (outer + line * pitch + black);
+    };
+    // Whether that line leaves white against a staff line there. A line half a space thick hangs from a staff line
+    // (its top edge on it), sits on one (its bottom edge on it) or straddles one; in the middle of a space it leaves
+    // a sliver on both sides. One that hangs and goes down from there, or sits and goes up, opens a wedge
+    auto leavesWedge = [&](const BeamElementCoord *coord, int line, int shift) {
+        const double position = (staffTop - topEdge(coord, line, shift)) / space;
+        const double quarters = (position - std::floor(position)) * 4.0;
+        const int quarter = static_cast<int>(std::lround(quarters));
+        // Off the quarter-space grid (an end at a rest, an odd slope): nothing to say
+        if (std::abs(quarters - quarter) > 0.15) return false;
+        const bool higherAway = (coord == left) ? (direction > 0) : (direction < 0);
+        switch (quarter % 4) {
+            case 1: return true;
+            case 0: return ((direction != 0) && !higherAway);
+            case 2: return ((direction != 0) && higherAway);
+            default: return false;
+        }
+    };
+
+    // Only the lines that reach the staff lines where the beam stands are looked at
+    std::vector<std::pair<const BeamElementCoord *, int>> ends;
+    for (const BeamElementCoord *coord : { left, right }) {
+        for (int line = 0; line < lines; ++line) {
+            const int top = topEdge(coord, line, 0);
+            if ((top >= staffBottom - unit / 8) && (top - black <= staffTop + unit / 8)) ends.push_back({ coord, line });
+        }
+    }
+    if (ends.empty()) return;
+
+    // Move the whole beam by up to half a space, its slope kept: the fewest faults first (the outer line counts
+    // double, and an inner one alone is not worth half a space), then the smallest move, a longer stem before a
+    // shorter one, and no stem shorter than three spaces
+    const int away = above ? 1 : -1;
+    const int shortestAllowed = (12 + 3 * (lines - 1)) * unit / 2;
+    int bestShift = 0;
+    int bestCost = VRV_UNSET;
+    for (const int quarters : { 0, 1, -1, 2, -2 }) {
+        if ((quarters < 0) && (shortestStem != VRV_UNSET) && (shortestStem + quarters * quarterSpace < shortestAllowed)) {
+            continue;
+        }
+        const int shift = quarters * quarterSpace * away;
+        int cost = 0;
+        switch (quarters) {
+            case 1: cost = 2; break;
+            case -1: cost = 3; break;
+            case 2: cost = 6; break;
+            case -2: cost = 8; break;
+            default: break;
+        }
+        for (const auto &[coord, line] : ends) {
+            if (leavesWedge(coord, line, shift)) cost += (line == 0) ? 10 : 5;
+        }
+        if ((bestCost == VRV_UNSET) || (cost < bestCost)) {
+            bestCost = cost;
+            bestShift = shift;
+        }
+    }
+    if (bestShift == 0) return;
+
+    for (BeamElementCoord *coord : m_beamElementCoordRefs) {
+        coord->m_yBeam += bestShift;
+    }
 }
 
 void BeamSegment::CalcBeamPlace(const Layer *layer, BeamDrawingInterface *beamInterface, data_BEAMPLACE place)
