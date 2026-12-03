@@ -182,6 +182,25 @@ FunctorCode AdjustArticWithSlursFunctor::VisitArtic(Artic *artic)
 {
     if (artic->m_startSlurPositioners.empty() && artic->m_endSlurPositioners.empty()) return FUNCTOR_CONTINUE;
 
+    // slurArticByDrawnPlace: the outside marks of the same note that stand beyond this one, nearest first. Moved clear
+    // of the slur, a down-bow under a harmonic's circle was moved onto the circle: they go on out with it.
+    const bool above = (artic->GetDrawingPlace() == STAFFREL_above);
+    std::vector<Artic *> beyond;
+    if (m_doc->GetOptions()->m_slurArticByDrawnPlace.GetValue() && artic->HasContentBB() && artic->GetParent()) {
+        const int middle = (artic->GetContentTop() + artic->GetContentBottom()) / 2;
+        for (Object *object : artic->GetParent()->FindAllDescendantsByType(ARTIC)) {
+            Artic *other = vrv_cast<Artic *>(object);
+            assert(other);
+            if ((other == artic) || !other->IsOutsideArtic() || !other->HasContentBB()) continue;
+            if (other->GetDrawingPlace() != artic->GetDrawingPlace()) continue;
+            const int otherMiddle = (other->GetContentTop() + other->GetContentBottom()) / 2;
+            if (above ? (otherMiddle > middle) : (otherMiddle < middle)) beyond.push_back(other);
+        }
+        std::sort(beyond.begin(), beyond.end(), [above](const Artic *a, const Artic *b) {
+            return above ? (a->GetContentBottom() < b->GetContentBottom()) : (a->GetContentTop() > b->GetContentTop());
+        });
+    }
+
     for (FloatingCurvePositioner *curve : artic->m_endSlurPositioners) {
         int shift = artic->Intersects(
             curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue());
@@ -195,6 +214,19 @@ FunctorCode AdjustArticWithSlursFunctor::VisitArtic(Artic *artic)
             curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue());
         if (shift != 0) {
             artic->SetDrawingYRel(artic->GetDrawingYRel() + shift);
+        }
+    }
+
+    if (!beyond.empty()) {
+        const Staff *staff = artic->GetAncestorStaff(RESOLVE_CROSS_STAFF);
+        const int unit = m_doc->GetDrawingUnit(staff->m_drawingStaffSize);
+        const int spacing = (above ? m_doc->GetBottomMargin(ARTIC) : m_doc->GetTopMargin(ARTIC)) * unit;
+        const Artic *previous = artic;
+        for (Artic *other : beyond) {
+            const int lack = above ? (previous->GetContentTop() + spacing - other->GetContentBottom())
+                                   : (other->GetContentTop() + spacing - previous->GetContentBottom());
+            if (lack > 0) other->SetDrawingYRel(other->GetDrawingYRel() + (above ? lack : -lack));
+            previous = other;
         }
     }
 
