@@ -779,8 +779,8 @@ std::pair<int, int> FloatingCurvePositioner::CalcLeftRightAdjustment(
         boundingBox, (this->GetDir() == curvature_CURVEDIR_above), discard, margin, horizontalOverlap);
 }
 
-std::pair<int, int> FloatingCurvePositioner::CalcDirectionalLeftRightAdjustment(
-    const BoundingBox *boundingBox, bool isCurveAbove, bool &discard, int margin, bool horizontalOverlap) const
+std::pair<int, int> FloatingCurvePositioner::CalcDirectionalLeftRightAdjustment(const BoundingBox *boundingBox,
+    bool isCurveAbove, bool &discard, int margin, bool horizontalOverlap, bool accidStems) const
 {
     assert(boundingBox);
     assert(boundingBox->HasSelfBB());
@@ -836,15 +836,36 @@ std::pair<int, int> FloatingCurvePositioner::CalcDirectionalLeftRightAdjustment(
 
         // For selected types use the cut out boundary
         int boxTopY = boundingBox->GetTopBy(type);
+        const Resources *accidResources = NULL;
         if (this->GetObject()->IsAnyOf(std::array{ PHRASE, SLUR }) && boundingBox->Is(ACCID)) {
-            const Resources *resources = vrv_cast<const Object *>(boundingBox)->GetDocResources();
-            if (resources) {
-                boxTopY = boundingBox->GetCutOutTop(*resources);
+            accidResources = vrv_cast<const Object *>(boundingBox)->GetDocResources();
+            if (accidResources) {
+                boxTopY = boundingBox->GetCutOutTop(*accidResources);
             }
         }
 
         leftAdjustment = std::max(boxTopY - leftY, 0);
         rightAdjustment = std::max(boxTopY - rightY, 0);
+
+        // The parts that stand above that boundary (a flat's stem): cleared where the curve passes them
+        if (accidStems && accidResources && this->ClearsAccidByShape(boundingBox)) {
+            Point rects[3][2];
+            const int count = boundingBox->GetCutOutRectangles(true, rects, *accidResources);
+            const int middle = (boundingBox->GetLeftBy(type) + boundingBox->GetRightBy(type)) / 2;
+            for (int i = 0; i < count; ++i) {
+                if (rects[i][0].y <= boxTopY) continue;
+                for (const int x : { rects[i][0].x, rects[i][1].x }) {
+                    const int y = this->CalcCurveYAt(bottomBezier, p1, p2, x) - margin / 4;
+                    const int adjustment = std::max(rects[i][0].y - y, 0);
+                    if (x <= middle) {
+                        leftAdjustment = std::max(leftAdjustment, adjustment);
+                    }
+                    else {
+                        rightAdjustment = std::max(rightAdjustment, adjustment);
+                    }
+                }
+            }
+        }
     }
     else {
         int leftY = 0;
@@ -873,15 +894,36 @@ std::pair<int, int> FloatingCurvePositioner::CalcDirectionalLeftRightAdjustment(
 
         // For selected types use the cut out boundary
         int boxBottomY = boundingBox->GetBottomBy(type);
+        const Resources *accidResources = NULL;
         if (this->GetObject()->IsAnyOf(std::array{ PHRASE, SLUR }) && boundingBox->Is(ACCID)) {
-            const Resources *resources = vrv_cast<const Object *>(boundingBox)->GetDocResources();
-            if (resources) {
-                boxBottomY = boundingBox->GetCutOutBottom(*resources);
+            accidResources = vrv_cast<const Object *>(boundingBox)->GetDocResources();
+            if (accidResources) {
+                boxBottomY = boundingBox->GetCutOutBottom(*accidResources);
             }
         }
 
         leftAdjustment = std::max(leftY - boxBottomY, 0);
         rightAdjustment = std::max(rightY - boxBottomY, 0);
+
+        // The parts that hang below that boundary (a natural's stem): cleared where the curve passes them
+        if (accidStems && accidResources && this->ClearsAccidByShape(boundingBox)) {
+            Point rects[3][2];
+            const int count = boundingBox->GetCutOutRectangles(false, rects, *accidResources);
+            const int middle = (boundingBox->GetLeftBy(type) + boundingBox->GetRightBy(type)) / 2;
+            for (int i = 0; i < count; ++i) {
+                if (rects[i][1].y >= boxBottomY) continue;
+                for (const int x : { rects[i][0].x, rects[i][1].x }) {
+                    const int y = this->CalcCurveYAt(topBezier, p1, p2, x) + margin / 4;
+                    const int adjustment = std::max(y - rects[i][1].y, 0);
+                    if (x <= middle) {
+                        leftAdjustment = std::max(leftAdjustment, adjustment);
+                    }
+                    else {
+                        rightAdjustment = std::max(rightAdjustment, adjustment);
+                    }
+                }
+            }
+        }
     }
 
     if ((leftAdjustment == 0) && (rightAdjustment == 0)) {
@@ -890,6 +932,22 @@ std::pair<int, int> FloatingCurvePositioner::CalcDirectionalLeftRightAdjustment(
     }
 
     return { leftAdjustment, rightAdjustment };
+}
+
+bool FloatingCurvePositioner::ClearsAccidByShape(const BoundingBox *boundingBox) const
+{
+    const Object *object = dynamic_cast<const Object *>(boundingBox);
+    if (!object) return false;
+    const Doc *doc = vrv_cast<const Doc *>(object->GetFirstAncestor(DOC));
+    return (doc && doc->GetOptions()->m_slurAccidByShape.GetValue());
+}
+
+int FloatingCurvePositioner::CalcCurveYAt(const Point bezier[4], const Point &p1, const Point &p2, int x) const
+{
+    // Beyond its ends the curve stands at the height of that end, as it does for a whole box
+    if (x <= p1.x) return p1.y;
+    if (x >= p2.x) return p2.y;
+    return BoundingBox::CalcBezierAtPosition(bezier, x);
 }
 
 void FloatingCurvePositioner::GetPoints(Point points[4]) const

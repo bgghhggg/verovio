@@ -378,7 +378,15 @@ public:
     std::pair<int, int> CalcLeftRightAdjustment(
         const BoundingBox *boundingBox, bool &discard, int margin = 0, bool horizontalOverlap = true) const;
     std::pair<int, int> CalcDirectionalLeftRightAdjustment(const BoundingBox *boundingBox, bool isCurveAbove,
-        bool &discard, int margin = 0, bool horizontalOverlap = true) const;
+        bool &discard, int margin = 0, bool horizontalOverlap = true, bool accidStems = true) const;
+    ///@}
+
+    /**
+     * @name With slurAccidByShape, a slur also clears the stem of an accidental where it passes the stem
+     */
+    ///@{
+    bool ClearsAccidByShape(const BoundingBox *boundingBox) const;
+    int CalcCurveYAt(const Point bezier[4], const Point &p1, const Point &p2, int x) const;
     ///@}
 
     /**

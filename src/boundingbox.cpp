@@ -544,6 +544,12 @@ int BoundingBox::GetCutOutBottom(const Resources &resources) const
     return bottomValues[1];
 }
 
+int BoundingBox::GetCutOutRectangles(bool fromTop, Point rect[3][2], const Resources &resources) const
+{
+    return fromTop ? this->GetRectangles(SMUFL_cutOutNW, SMUFL_cutOutNE, rect, resources)
+                   : this->GetRectangles(SMUFL_cutOutSW, SMUFL_cutOutSE, rect, resources);
+}
+
 int BoundingBox::GetCutOutLeft(const Resources &resources) const
 {
     Point BBrect[3][2];

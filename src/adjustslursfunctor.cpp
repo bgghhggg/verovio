@@ -330,8 +330,10 @@ NearEndCollision AdjustSlursFunctor::DetectCollisionsNearEnd(const BezierCurve &
 
         bool discard = false;
         int intersectionLeft, intersectionRight;
+        // An accidental's stem (slurAccidByShape) is cleared by the shifts below: it is no reason to leave the notehead
+        // for the end of the stem
         std::tie(intersectionLeft, intersectionRight) = m_currentCurve->CalcDirectionalLeftRightAdjustment(
-            spannedElement->m_boundingBox, spannedElement->m_isBelow, discard, margin);
+            spannedElement->m_boundingBox, spannedElement->m_isBelow, discard, margin, true, false);
 
         if ((intersectionLeft > 0) || (intersectionRight > 0)) {
             Point points[4];

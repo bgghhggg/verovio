@@ -167,6 +167,8 @@ public:
     // Restricted version which only considers the cutout rectangles from the top or bottom
     int GetCutOutLeft(const Resources &resources, bool fromTop) const;
     int GetCutOutRight(const Resources &resources, bool fromTop) const;
+    // The rectangles left once the top (or bottom) corners are cut out, as a curve above (below) meets them
+    int GetCutOutRectangles(bool fromTop, Point rect[3][2], const Resources &resources) const;
     ///@}
 
     /**

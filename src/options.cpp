@@ -1553,6 +1553,12 @@ Options::Options()
     m_slurMidpointThickness.Init(0.6, 0.2, 1.2);
     this->Register(&m_slurMidpointThickness, "slurMidpointThickness", &m_generalLayout);
 
+    m_slurAccidByShape.SetInfo("Slur accid by shape",
+        "A slur also clears the part of an accidental that stands beyond its cut out boundary (the stem of a flat "
+        "or a natural, the strokes of a sharp) where it passes that part");
+    m_slurAccidByShape.Init(false);
+    this->Register(&m_slurAccidByShape, "slurAccidByShape", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);
