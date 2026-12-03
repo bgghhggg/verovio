@@ -1559,6 +1559,12 @@ Options::Options()
     m_slurAccidByShape.Init(false);
     this->Register(&m_slurAccidByShape, "slurAccidByShape", &m_generalLayout);
 
+    m_slurArticByDrawnPlace.SetInfo("Slur artic by drawn place",
+        "An outside articulation on a slur's first or last note (a bowing, a marcato) is moved clear of the slur by "
+        "the side it is drawn on, whether or not its place is written");
+    m_slurArticByDrawnPlace.Init(false);
+    this->Register(&m_slurArticByDrawnPlace, "slurArticByDrawnPlace", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);

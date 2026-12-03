@@ -769,6 +769,7 @@ public:
     OptionInt m_slurMaxSlope;
     OptionDbl m_slurMidpointThickness;
     OptionBool m_slurAccidByShape;
+    OptionBool m_slurArticByDrawnPlace;
     OptionDbl m_slurSymmetry;
     OptionInt m_spacingBraceGroup;
     OptionInt m_spacingBracketGroup;

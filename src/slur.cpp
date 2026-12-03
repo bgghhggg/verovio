@@ -435,6 +435,10 @@ void Slur::AddPositionerToArticulations(FloatingCurvePositioner *curve)
     const char spanningType = curve->GetSpanningType();
     const curvature_CURVEDIR curveDir = this->CalcDrawingCurveDir(spanningType);
 
+    // The side an articulation is drawn on, whether or not its place is written (a bowing from MusicXML has none)
+    const Doc *doc = vrv_cast<const Doc *>(this->GetFirstAncestor(DOC));
+    const bool byDrawnPlace = (doc && doc->GetOptions()->m_slurArticByDrawnPlace.GetValue());
+
     // the normal case or start
     if ((spanningType == SPANNING_START_END) || (spanningType == SPANNING_START)) {
         ListOfObjects artics = start->FindAllDescendantsByType(ARTIC);
@@ -443,10 +447,11 @@ void Slur::AddPositionerToArticulations(FloatingCurvePositioner *curve)
             Artic *artic = vrv_cast<Artic *>(object);
             assert(artic);
             if (artic->IsOutsideArtic()) {
-                if ((artic->GetPlace() == STAFFREL_above) && (curveDir == curvature_CURVEDIR_above)) {
+                const data_STAFFREL place = byDrawnPlace ? artic->GetDrawingPlace() : artic->GetPlace();
+                if ((place == STAFFREL_above) && (curveDir == curvature_CURVEDIR_above)) {
                     artic->AddSlurPositioner(curve, true);
                 }
-                else if ((artic->GetPlace() == STAFFREL_below) && (curveDir == curvature_CURVEDIR_below)) {
+                else if ((place == STAFFREL_below) && (curveDir == curvature_CURVEDIR_below)) {
                     artic->AddSlurPositioner(curve, true);
                 }
             }
@@ -460,10 +465,11 @@ void Slur::AddPositionerToArticulations(FloatingCurvePositioner *curve)
             Artic *artic = vrv_cast<Artic *>(object);
             assert(artic);
             if (artic->IsOutsideArtic()) {
-                if ((artic->GetPlace() == STAFFREL_above) && (curveDir == curvature_CURVEDIR_above)) {
+                const data_STAFFREL place = byDrawnPlace ? artic->GetDrawingPlace() : artic->GetPlace();
+                if ((place == STAFFREL_above) && (curveDir == curvature_CURVEDIR_above)) {
                     artic->AddSlurPositioner(curve, false);
                 }
-                else if ((artic->GetPlace() == STAFFREL_below) && (curveDir == curvature_CURVEDIR_below)) {
+                else if ((place == STAFFREL_below) && (curveDir == curvature_CURVEDIR_below)) {
                     artic->AddSlurPositioner(curve, false);
                 }
             }
