@@ -1587,6 +1587,12 @@ Options::Options()
     m_spacingStaff.Init(12, 0, 48);
     this->Register(&m_spacingStaff, "spacingStaff", &m_generalLayout);
 
+    m_stemSpacingCorrection.SetInfo("Stem spacing correction",
+        "Set two neighbouring notes whose stems go opposite ways by their stems too: stem up then stem down farther "
+        "apart, stem down then stem up nearer, by this much in MEI units for two stems that overlap fully (0 for off)");
+    m_stemSpacingCorrection.Init(0.0, 0.0, 4.0);
+    this->Register(&m_stemSpacingCorrection, "stemSpacingCorrection", &m_generalLayout);
+
     m_spacingSystem.SetInfo("Spacing system", "The system minimal spacing in MEI units");
     m_spacingSystem.Init(4, 0, 48);
     this->Register(&m_spacingSystem, "spacingSystem", &m_generalLayout);

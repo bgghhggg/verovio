@@ -776,6 +776,7 @@ public:
     OptionDbl m_spacingNonLinear;
     OptionDbl m_spacingOssia;
     OptionInt m_spacingStaff;
+    OptionDbl m_stemSpacingCorrection;
     OptionInt m_spacingSystem;
     OptionDbl m_staffLineWidth;
     OptionDbl m_stemWidth;

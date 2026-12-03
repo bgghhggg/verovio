@@ -22,6 +22,7 @@
 #include "adjustfloatingpositionerfunctor.h"
 #include "adjustgracexposfunctor.h"
 #include "adjusthairpinspacingfunctor.h"
+#include "adjuststemspacingfunctor.h"
 #include "adjustwordspacingfunctor.h"
 #include "adjustharmgrpsspacingfunctor.h"
 #include "adjustlayersfunctor.h"
@@ -445,6 +446,11 @@ void Page::LayOutHorizontally()
     AdjustAccidXFunctor adjustAccidX(doc);
     this->Process(adjustAccidX);
 
+    // Bring a stem-down note and the stem-up note after it nearer, their stems standing apart. Before the
+    // collision pass, which keeps what room the two must have
+    AdjustStemSpacingFunctor narrowStemSpacing(doc, false);
+    this->Process(narrowStemSpacing);
+
     // Adjust the X shift of the Alignment looking at the bounding boxes
     // Look at each LayerElement and change the m_xShift if the bounding box is overlapping
     AdjustXPosFunctor adjustXPos(doc);
@@ -466,6 +472,10 @@ void Page::LayOutHorizontally()
     // Look at each clef change and  move them to the left and add space if necessary
     AdjustClefChangesFunctor adjustClefChanges(doc);
     this->Process(adjustClefChanges);
+
+    // Set a stem-up note and the stem-down note after it farther apart, their stems standing close
+    AdjustStemSpacingFunctor widenStemSpacing(doc, true);
+    this->Process(widenStemSpacing);
 
     // We need to populate processing lists for processing the document by Layer (for matching @tie) and
     // by Verse (for matching syllable connectors)
