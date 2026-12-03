@@ -532,7 +532,10 @@ void FloatingPositioner::CalcDrawingYRel(
         if (!hasRefinedContentBoundary) {
             // Employ special collision detection for beams and slurs/ties
             if (curve && curve->m_object->IsAnyOf(std::array{ LV, PHRASE, SLUR, TIE })) {
-                const int shift = this->Intersects(curve, CONTENT, margin);
+                // (not a fingering: it belongs by its note, inside the curve, and reads so with a little of it under
+                // the curve's edge; out of every slur it passes it would stand a line above the music)
+                const bool underByInk = doc->GetOptions()->m_slurUnderByInk.GetValue() && !m_object->Is(FING);
+                const int shift = this->Intersects(curve, CONTENT, margin, underByInk);
                 if (shift != 0) {
                     this->SetDrawingYRel(this->GetDrawingYRel() - shift);
                 }

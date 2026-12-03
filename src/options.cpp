@@ -1565,6 +1565,13 @@ Options::Options()
     m_slurArticByDrawnPlace.Init(false);
     this->Register(&m_slurArticByDrawnPlace, "slurArticByDrawnPlace", &m_generalLayout);
 
+    m_slurUnderByInk.SetInfo("Slur under by ink",
+        "A mark a slur or tie passes over (a trill, a turn, a fermata, a breath, a tuplet bracket) is left under the "
+        "curve only where its ink is under the curve's, by half the margin it is otherwise given; without this a mark "
+        "that reaches into the curve by less than that margin counts as under it and is drawn through it");
+    m_slurUnderByInk.Init(false);
+    this->Register(&m_slurUnderByInk, "slurUnderByInk", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);

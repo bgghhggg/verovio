@@ -401,7 +401,8 @@ FunctorCode AdjustTupletWithSlursFunctor::VisitTuplet(Tuplet *tuplet)
     int tupletShift = 0;
 
     for (auto curve : tuplet->GetInnerSlurs()) {
-        const int shift = tupletBracket->Intersects(curve, CONTENT, margin) * sign;
+        const int shift
+            = tupletBracket->Intersects(curve, CONTENT, margin, m_doc->GetOptions()->m_slurUnderByInk.GetValue()) * sign;
         if (shift > 0) {
             // The shift is calculated from the entire bounding box of the tuplet bracket.
             // If the bracket is angled and the slur is short, then this might be too coarse.

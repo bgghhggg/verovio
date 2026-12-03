@@ -183,14 +183,16 @@ FunctorCode AdjustArticWithSlursFunctor::VisitArtic(Artic *artic)
     if (artic->m_startSlurPositioners.empty() && artic->m_endSlurPositioners.empty()) return FUNCTOR_CONTINUE;
 
     for (FloatingCurvePositioner *curve : artic->m_endSlurPositioners) {
-        int shift = artic->Intersects(curve, CONTENT, m_doc->GetDrawingUnit(100));
+        int shift = artic->Intersects(
+            curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue());
         if (shift != 0) {
             artic->SetDrawingYRel(artic->GetDrawingYRel() + shift);
         }
     }
 
     for (FloatingCurvePositioner *curve : artic->m_startSlurPositioners) {
-        int shift = artic->Intersects(curve, CONTENT, m_doc->GetDrawingUnit(100));
+        int shift = artic->Intersects(
+            curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue());
         if (shift != 0) {
             artic->SetDrawingYRel(artic->GetDrawingYRel() + shift);
         }

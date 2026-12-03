@@ -770,6 +770,7 @@ public:
     OptionDbl m_slurMidpointThickness;
     OptionBool m_slurAccidByShape;
     OptionBool m_slurArticByDrawnPlace;
+    OptionBool m_slurUnderByInk;
     OptionDbl m_slurSymmetry;
     OptionInt m_spacingBraceGroup;
     OptionInt m_spacingBracketGroup;
