@@ -8,6 +8,10 @@
 #ifndef __VRV_CASTOFFFUNCTOR_H__
 #define __VRV_CASTOFFFUNCTOR_H__
 
+#include <set>
+
+//----------------------------------------------------------------------------
+
 #include "functor.h"
 
 namespace vrv {
@@ -44,6 +48,11 @@ public:
      * Set the system width
      */
     void SetSystemWidth(int width) { m_systemWidth = width; }
+
+    /**
+     * With breaksEven: choose the system breaks of a content system for all its measures at once
+     */
+    void ChooseEvenBreaks(System *system);
 
     /*
      * Functor interface
@@ -91,6 +100,10 @@ private:
     ArrayOfObjects m_pendingElements;
     // Indicates to smartly use encoded system breaks
     bool m_smart;
+    // With breaksEven: whether the breaks of the content system were chosen beforehand, and the measures that
+    // begin a system
+    bool m_even;
+    std::set<const Object *> m_evenBreaks;
     // The leftover system (last system with only one measure)
     System *m_leftoverSystem;
 };

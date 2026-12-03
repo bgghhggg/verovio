@@ -1293,6 +1293,11 @@ Options::Options()
     m_breaksScoreDefWidth.Init(false);
     this->Register(&m_breaksScoreDefWidth, "breaksScoreDefWidth", &m_generalLayout);
 
+    m_breaksEven.SetInfo("Breaks even",
+        "Choose the automatic system breaks for all the measures at once, so that the systems are evenly full");
+    m_breaksEven.Init(false);
+    this->Register(&m_breaksEven, "breaksEven", &m_generalLayout);
+
     // Optimized for five line staves
     constexpr double dashedBarLineLengthDefault = 8.0 / 7.0;
     m_dashedBarLineDashLength.SetInfo("Dashed barline dash length", "The dash length of dashed barlines");

@@ -708,6 +708,7 @@ public:
     OptionDbl m_bracketThickness;
     OptionBool m_breaksNoWidow;
     OptionBool m_breaksScoreDefWidth;
+    OptionBool m_breaksEven;
     OptionDbl m_dashedBarLineDashLength;
     OptionDbl m_dashedBarLineGapLength;
     OptionDbl m_dynamDist;

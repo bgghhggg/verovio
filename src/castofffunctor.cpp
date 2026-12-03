@@ -61,6 +61,7 @@ CastOffSystemsFunctor::CastOffSystemsFunctor(Page *page, Doc *doc, bool smart) :
     m_currentKeySigWidth = 0;
     m_systemScoreDefWidth = 0;
     m_smart = smart;
+    m_even = false;
 }
 
 FunctorCode CastOffSystemsFunctor::VisitEditorialElement(EditorialElement *editorialElement)
@@ -110,7 +111,17 @@ FunctorCode CastOffSystemsFunctor::VisitMeasure(Measure *measure)
     Object *nextMeasure = m_contentSystem->GetNext(measure, MEASURE);
     const bool isLeftoverMeasure = ((NULL == nextMeasure) && m_doc->GetOptions()->m_breaksNoWidow.GetValue()
         && (m_doc->GetOptions()->m_breaks.GetValue() != BREAKS_encoded));
-    if (m_currentSystem->GetChildCount() > 0) {
+    if (m_even) {
+        // The breaks were chosen for the whole content beforehand (ChooseEvenBreaks)
+        if ((m_currentSystem->GetChildCount() > 0) && (m_evenBreaks.count(measure) > 0)) {
+            m_currentSystem = new System();
+            m_page->AddChild(m_currentSystem);
+            m_shift = drawingXRel;
+            m_systemScoreDefWidth = m_currentScoreDefWidth;
+            if (isLeftoverMeasure) m_leftoverSystem = m_currentSystem;
+        }
+    }
+    else if (m_currentSystem->GetChildCount() > 0) {
         // We have overflowing content (dir, dynam, tempo) larger than 5 units, keep it as pending
         if (overflow > (m_doc->GetDrawingUnit(100) * 5)) {
             measure = dynamic_cast<Measure *>(m_contentSystem->Relinquish(measure->GetIdx()));
@@ -250,7 +261,117 @@ FunctorCode CastOffSystemsFunctor::VisitSystem(System *system)
         m_currentScoreDefWidth = m_page->m_drawingScoreDef.GetDrawingWidth() + system->GetDrawingAbbrLabelsWidth();
     }
 
+    m_even = false;
+    m_evenBreaks.clear();
+    if (m_doc->GetOptions()->m_breaksEven.GetValue() && !m_smart) this->ChooseEvenBreaks(system);
+
     return FUNCTOR_CONTINUE;
+}
+
+void CastOffSystemsFunctor::ChooseEvenBreaks(System *system)
+{
+    // For each measure: where it lies in the unbroken content, what a system beginning with it starts with (the
+    // scoreDef in force), what a system ending before it ends with (the warning of a change of key or meter), and
+    // whether it stays with the measure after it (overflowing content, as in VisitMeasure)
+    struct Bar {
+        const Object *measure;
+        int x;
+        int width;
+        int lead;
+        int warning;
+        bool held;
+    };
+    std::vector<Bar> bars;
+
+    const bool countScoreDef = m_doc->GetOptions()->m_breaksScoreDefWidth.GetValue();
+    const int unit = m_doc->GetDrawingUnit(100);
+    const int abbrLabelsWidth = system->GetDrawingAbbrLabelsWidth();
+    // The first system needs nothing with breaksScoreDefWidth: the width of its first measure holds the scoreDef
+    const int firstLead = countScoreDef ? 0 : m_currentScoreDefWidth;
+    int clefWidth = m_currentClefWidth;
+    int keySigWidth = m_currentKeySigWidth;
+    int lead = m_currentScoreDefWidth;
+    int warning = 0;
+    for (Object *child : system->GetChildren()) {
+        if (child->Is(SCOREDEF)) {
+            ScoreDef *scoreDef = vrv_cast<ScoreDef *>(child);
+            assert(scoreDef);
+            if (countScoreDef) {
+                int clef = VRV_UNSET;
+                int keySig = VRV_UNSET;
+                scoreDef->EstimateClefAndKeySigWidth(m_doc, clef, keySig);
+                if (clef != VRV_UNSET) clefWidth = clef;
+                if (keySig != VRV_UNSET) {
+                    keySigWidth = keySig;
+                    warning += keySig;
+                }
+                if (scoreDef->HasMeterSigInfo()) {
+                    warning += m_doc->GetGlyphWidth(SMUFL_E084_timeSig4, 100, false)
+                        + (m_doc->GetLeftMargin(METERSIG) + m_doc->GetRightMargin(METERSIG)) * unit;
+                }
+                lead = clefWidth + keySigWidth + abbrLabelsWidth;
+            }
+            else {
+                lead = scoreDef->GetDrawingWidth() + abbrLabelsWidth;
+            }
+        }
+        else if (child->Is(MEASURE)) {
+            Measure *measure = vrv_cast<Measure *>(child);
+            assert(measure);
+            const bool hasCache = measure->HasCachedHorizontalLayout();
+            const int overflow = hasCache ? measure->GetCachedOverflow() : measure->GetDrawingOverflow();
+            const int width = hasCache ? measure->GetCachedWidth() : measure->GetWidth();
+            bars.push_back({ measure, measure->GetDrawingXRel(), width, lead, warning, (overflow > unit * 5) });
+            warning = 0;
+        }
+    }
+
+    const int count = static_cast<int>(bars.size());
+    if ((count < 2) || (m_systemWidth <= 0)) return;
+
+    // The fewest systems first, so that the content takes no more of them than when each is filled in turn. Among
+    // those, the least cost: a system is charged the square of the share of its width left empty, which is what
+    // the justification stretches it by. The last system is charged a quarter of that where it is left unjustified
+    // (minLastJustification): what it lacks is not stretched, but a stub is still to be avoided
+    const double minLastJust = m_doc->GetOptions()->m_minLastJustification.GetValue();
+    const int labelsWidth = system->GetDrawingLabelsWidth();
+    struct Best {
+        int systems;
+        double cost;
+        int from;
+    };
+    std::vector<Best> best(count + 1, { VRV_UNSET, 0.0, 0 });
+    best[0].systems = 0;
+    for (int end = 1; end <= count; ++end) {
+        const Bar &last = bars[end - 1];
+        for (int start = end - 1; start >= 0; --start) {
+            const Bar &first = bars[start];
+            // A measure alone is always allowed: there is nothing to break
+            const bool alone = (start == end - 1);
+            const int content = last.x + last.width - ((start == 0) ? -labelsWidth : first.x);
+            if (!alone && (content > m_systemWidth)) break;
+            if (best[start].systems == VRV_UNSET) continue;
+            int natural = content + ((start == 0) ? firstLead : first.lead);
+            if (countScoreDef && (end < count)) natural += bars[end].warning;
+            if (!alone && (natural > m_systemWidth)) continue;
+            if (!alone && last.held && (end < count)) continue;
+            const double fill = std::min(1.0, static_cast<double>(natural) / m_systemWidth);
+            double cost = (1.0 - fill) * (1.0 - fill);
+            if ((end == count) && (minLastJust > 0.0) && (fill < minLastJust)) cost *= 0.25;
+            const int systems = best[start].systems + 1;
+            const double total = best[start].cost + cost;
+            if ((best[end].systems == VRV_UNSET) || (systems < best[end].systems)
+                || ((systems == best[end].systems) && (total < best[end].cost))) {
+                best[end] = { systems, total, start };
+            }
+        }
+    }
+
+    for (int end = count; end > 0; end = best[end].from) {
+        const int start = best[end].from;
+        if (start > 0) m_evenBreaks.insert(bars[start].measure);
+    }
+    m_even = true;
 }
 
 FunctorCode CastOffSystemsFunctor::VisitSystemEnd(System *system)
