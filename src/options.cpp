@@ -1287,6 +1287,12 @@ Options::Options()
     m_breaksNoWidow.Init(false);
     this->Register(&m_breaksNoWidow, "breaksNoWidow", &m_generalLayout);
 
+    m_breaksScoreDefWidth.SetInfo("Breaks count the scoreDef",
+        "Count the clef and the key signature at the start of a system when breaking systems and when estimating "
+        "their spacing");
+    m_breaksScoreDefWidth.Init(false);
+    this->Register(&m_breaksScoreDefWidth, "breaksScoreDefWidth", &m_generalLayout);
+
     // Optimized for five line staves
     constexpr double dashedBarLineLengthDefault = 8.0 / 7.0;
     m_dashedBarLineDashLength.SetInfo("Dashed barline dash length", "The dash length of dashed barlines");

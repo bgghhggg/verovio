@@ -1133,6 +1133,28 @@ void Doc::CastOffDocBase(bool useSb, bool usePb, bool smart)
         this->ScoreDefOptimizeDoc();
     }
 
+    // Every system but the first of a score now starts with a clef and a key signature that its cast off widths
+    // do not hold. Keep their width for the estimate of the system's spacing
+    if (m_options->m_breaksScoreDefWidth.GetValue()) {
+        bool isFirst = true;
+        for (Object *child : castOffSinglePage->GetChildren()) {
+            if (!child->Is(SYSTEM)) continue;
+            System *system = vrv_cast<System *>(child);
+            if (!system->FindDescendantByType(MEASURE, 1)) continue;
+            if (isFirst || system->IsFirstOfMdiv()) {
+                isFirst = false;
+                continue;
+            }
+            int clefWidth = this->GetGlyphWidth(SMUFL_E050_gClef, 100, false)
+                + (this->GetLeftMargin(CLEF) + this->GetRightMargin(CLEF)) * this->GetDrawingUnit(100);
+            int keySigWidth = 0;
+            if (system->GetDrawingScoreDef()) {
+                system->GetDrawingScoreDef()->EstimateClefAndKeySigWidth(this, clefWidth, keySigWidth);
+            }
+            system->m_castOffScoreDefWidth = clefWidth + keySigWidth;
+        }
+    }
+
     // Here we redo the alignment because of the new scoreDefs
     // Because of the new scoreDef, we need to reset cached drawingX
     castOffSinglePage->ResetCachedDrawingX();

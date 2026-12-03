@@ -230,6 +230,14 @@ public:
     ///@}
 
     /**
+     * Estimate the width the clef and the key signature of the scoreDef take at the start of a system, each with its
+     * margins, from the glyphs (the widest of the staves).
+     * A value is left as it is when the scoreDef defines no such element, so that both can be followed through the
+     * intermediate scoreDefs of a score.
+     */
+    void EstimateClefAndKeySigWidth(const Doc *doc, int &clefWidth, int &keySigWidth) const;
+
+    /**
      * @name Set and get the drawing label width.
      */
     ///@{

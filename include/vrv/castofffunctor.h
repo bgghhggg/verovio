@@ -82,6 +82,11 @@ private:
     int m_systemWidth;
     // The current scoreDef width
     int m_currentScoreDefWidth;
+    // With breaksScoreDefWidth: the width of the clef and of the key signature in force, and the width of the
+    // scoreDef the current system starts with (none for the first, whose first measure holds its own)
+    int m_currentClefWidth;
+    int m_currentKeySigWidth;
+    int m_systemScoreDefWidth;
     // The pending elements (ScoreDef, Endings, etc.) to be placed at the beginning of a system
     ArrayOfObjects m_pendingElements;
     // Indicates to smartly use encoded system breaks

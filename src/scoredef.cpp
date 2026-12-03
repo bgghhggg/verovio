@@ -15,6 +15,7 @@
 
 #include "clef.h"
 #include "comparison.h"
+#include "doc.h"
 #include "editorial.h"
 #include "functor.h"
 #include "grpsym.h"
@@ -28,6 +29,7 @@
 #include "pghead.h"
 #include "section.h"
 #include "setscoredeffunctor.h"
+#include "smufl.h"
 #include "staffdef.h"
 #include "staffgrp.h"
 #include "symboltable.h"
@@ -559,6 +561,69 @@ void ScoreDef::SetRedrawFlags(int redrawFlags)
     m_setAsDrawing = true;
     SetStaffDefRedrawFlagsFunctor setStaffDefRedrawFlags(redrawFlags);
     this->Process(setStaffDefRedrawFlags);
+}
+
+void ScoreDef::EstimateClefAndKeySigWidth(const Doc *doc, int &clefWidth, int &keySigWidth) const
+{
+    assert(doc);
+
+    const int unit = doc->GetDrawingUnit(100);
+
+    // What each staff starts with: the current values of a staffDef once set for drawing (the clef and the key
+    // signature in force, which a change in the score replaces), and what the staffDef defines otherwise
+    std::vector<const Clef *> clefs;
+    std::vector<const KeySig *> keySigs;
+    for (const Object *child : this->GetList()) {
+        const StaffDef *staffDef = vrv_cast<const StaffDef *>(child);
+        assert(staffDef);
+        if (staffDef->GetCurrentClef()->HasShape()) {
+            clefs.push_back(staffDef->GetCurrentClef());
+        }
+        else if (staffDef->HasClefInfo()) {
+            clefs.push_back(staffDef->GetClef());
+        }
+        const KeySig *current = staffDef->GetCurrentKeySig();
+        if (current->HasSig() || (current->GetListSize() > 0)) {
+            keySigs.push_back(current);
+        }
+        else if (staffDef->HasKeySigInfo()) {
+            keySigs.push_back(staffDef->GetKeySig());
+        }
+    }
+    // What the scoreDef defines for all of them
+    if (clefs.empty() && this->HasClefInfo()) clefs.push_back(this->GetClef());
+    if (keySigs.empty() && this->HasKeySigInfo()) keySigs.push_back(this->GetKeySig());
+
+    if (!clefs.empty()) {
+        clefWidth = 0;
+        for (const Clef *clef : clefs) {
+            char32_t glyph = SMUFL_E050_gClef;
+            switch (clef->GetShape()) {
+                case CLEFSHAPE_F: glyph = SMUFL_E062_fClef; break;
+                case CLEFSHAPE_C: glyph = SMUFL_E05C_cClef; break;
+                default: break;
+            }
+            const int width = doc->GetGlyphWidth(glyph, 100, false)
+                + (doc->GetLeftMargin(CLEF) + doc->GetRightMargin(CLEF)) * unit;
+            clefWidth = std::max(clefWidth, width);
+        }
+    }
+
+    if (!keySigs.empty()) {
+        keySigWidth = 0;
+        for (const KeySig *keySig : keySigs) {
+            // From the attribute where there is one: a copy made for drawing may not hold the accidentals yet
+            const int count = std::max(keySig->GetAccidCount(true), keySig->GetAccidCount());
+            if (count == 0) continue;
+            // Each accidental is drawn a step after the one before (View::DrawKeySig)
+            const char32_t glyph = (keySig->GetAccidType() == ACCIDENTAL_WRITTEN_f) ? SMUFL_E260_accidentalFlat
+                                                                                    : SMUFL_E262_accidentalSharp;
+            const int step = unit * TEMP_KEYSIG_STEP;
+            const int width = count * (doc->GetGlyphWidth(glyph, 100, false) + step)
+                + (doc->GetLeftMargin(KEYSIG) + doc->GetRightMargin(KEYSIG)) * unit;
+            keySigWidth = std::max(keySigWidth, width);
+        }
+    }
 }
 
 void ScoreDef::SetDrawingWidth(int drawingWidth)

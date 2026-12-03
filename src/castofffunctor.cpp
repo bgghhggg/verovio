@@ -57,6 +57,9 @@ CastOffSystemsFunctor::CastOffSystemsFunctor(Page *page, Doc *doc, bool smart) :
     m_shift = 0;
     m_systemWidth = 0;
     m_currentScoreDefWidth = 0;
+    m_currentClefWidth = 0;
+    m_currentKeySigWidth = 0;
+    m_systemScoreDefWidth = 0;
     m_smart = smart;
 }
 
@@ -99,6 +102,10 @@ FunctorCode CastOffSystemsFunctor::VisitMeasure(Measure *measure)
     int overflow = hasCache ? measure->GetCachedOverflow() : measure->GetDrawingOverflow();
     int width = hasCache ? measure->GetCachedWidth() : measure->GetWidth();
     int drawingXRel = measure->GetDrawingXRel();
+    // What the system starts with: the scoreDef in force when it was begun. Without the option, the width the
+    // scoreDef was given when drawn (which the page being filled never has, so nothing)
+    const bool countScoreDef = m_doc->GetOptions()->m_breaksScoreDefWidth.GetValue();
+    const int scoreDefWidth = countScoreDef ? m_systemScoreDefWidth : m_currentScoreDefWidth;
 
     Object *nextMeasure = m_contentSystem->GetNext(measure, MEASURE);
     const bool isLeftoverMeasure = ((NULL == nextMeasure) && m_doc->GetOptions()->m_breaksNoWidow.GetValue()
@@ -114,10 +121,11 @@ FunctorCode CastOffSystemsFunctor::VisitMeasure(Measure *measure)
             return FUNCTOR_SIBLINGS;
         }
         // Break it if necessary
-        else if (drawingXRel + width + m_currentScoreDefWidth - m_shift > m_systemWidth) {
+        else if (drawingXRel + width + scoreDefWidth - m_shift > m_systemWidth) {
             m_currentSystem = new System();
             m_page->AddChild(m_currentSystem);
             m_shift = drawingXRel;
+            m_systemScoreDefWidth = m_currentScoreDefWidth;
             // If last measure requires separate system - mark that system as leftover for the future CastOffPages call
             if (isLeftoverMeasure) {
                 m_leftoverSystem = m_currentSystem;
@@ -178,6 +186,7 @@ FunctorCode CastOffSystemsFunctor::VisitSb(Sb *sb)
                 m_currentSystem = new System();
                 m_page->AddChild(m_currentSystem);
                 m_shift += measureRightX;
+                m_systemScoreDefWidth = m_currentScoreDefWidth;
             }
         }
     }
@@ -202,7 +211,15 @@ FunctorCode CastOffSystemsFunctor::VisitScoreDef(ScoreDef *scoreDef)
     // the initial one - for this to be corrected, we would need two parameters, one for the current initial
     // scoreDef and one for the current that will be the initial one at the next system
     // Also, the abbr label (width) changes would not be taken into account
-    m_currentScoreDefWidth = scoreDef->GetDrawingWidth() + m_contentSystem->GetDrawingAbbrLabelsWidth();
+    if (m_doc->GetOptions()->m_breaksScoreDefWidth.GetValue()) {
+        // A scoreDef that changes only the meter leaves the clef and the key signature in force
+        scoreDef->EstimateClefAndKeySigWidth(m_doc, m_currentClefWidth, m_currentKeySigWidth);
+        m_currentScoreDefWidth
+            = m_currentClefWidth + m_currentKeySigWidth + m_contentSystem->GetDrawingAbbrLabelsWidth();
+    }
+    else {
+        m_currentScoreDefWidth = scoreDef->GetDrawingWidth() + m_contentSystem->GetDrawingAbbrLabelsWidth();
+    }
 
     return FUNCTOR_SIBLINGS;
 }
@@ -217,7 +234,21 @@ FunctorCode CastOffSystemsFunctor::VisitSystem(System *system)
     m_currentSystem = targetSystem;
 
     m_shift = -system->GetDrawingLabelsWidth();
-    m_currentScoreDefWidth = m_page->m_drawingScoreDef.GetDrawingWidth() + system->GetDrawingAbbrLabelsWidth();
+    if (m_doc->GetOptions()->m_breaksScoreDefWidth.GetValue()) {
+        // What every later system starts with. The first needs nothing: the width of its first measure holds the
+        // scoreDef already
+        m_currentClefWidth = m_doc->GetGlyphWidth(SMUFL_E050_gClef, 100, false)
+            + (m_doc->GetLeftMargin(CLEF) + m_doc->GetRightMargin(CLEF)) * m_doc->GetDrawingUnit(100);
+        m_currentKeySigWidth = 0;
+        if (system->GetDrawingScoreDef()) {
+            system->GetDrawingScoreDef()->EstimateClefAndKeySigWidth(m_doc, m_currentClefWidth, m_currentKeySigWidth);
+        }
+        m_currentScoreDefWidth = m_currentClefWidth + m_currentKeySigWidth + system->GetDrawingAbbrLabelsWidth();
+        m_systemScoreDefWidth = 0;
+    }
+    else {
+        m_currentScoreDefWidth = m_page->m_drawingScoreDef.GetDrawingWidth() + system->GetDrawingAbbrLabelsWidth();
+    }
 
     return FUNCTOR_CONTINUE;
 }

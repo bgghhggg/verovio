@@ -223,6 +223,12 @@ public:
     int m_castOffJustifiableWidth;
     ///@}
 
+    /**
+     * The width of the clef and key signature the system starts with and its cast off widths lack (every system but
+     * the first of a score). Set with breaksScoreDefWidth only.
+     */
+    int m_castOffScoreDefWidth;
+
 protected:
     /**
      * The X relative position of the system.
