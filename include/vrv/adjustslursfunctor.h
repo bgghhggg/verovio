@@ -183,6 +183,12 @@ private:
     ///@}
 
     /**
+     * With slurEndsOffStaffLines, an end of the finished slur that lies on a staff line, or nearly, is moved away
+     * from its note into the space
+     */
+    void MoveEndsOffStaffLines(BezierCurve &bezierCurve, int unit) const;
+
+    /**
      * Intermediate level helper functions for adjustment w.r.t. inner slurs
      */
     ///@{

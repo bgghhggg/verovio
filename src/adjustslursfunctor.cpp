@@ -211,8 +211,41 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
         }
     }
 
+    if (m_doc->GetOptions()->m_slurEndsOffStaffLines.GetValue()) this->MoveEndsOffStaffLines(bezier, unit);
+
     // Since we are going to redraw it, reset its bounding box
     m_currentCurve->ResetBoundingBox();
+}
+
+void AdjustSlursFunctor::MoveEndsOffStaffLines(BezierCurve &bezierCurve, int unit) const
+{
+    if (m_currentCurve->GetDir() == curvature_CURVEDIR_mixed) return;
+    if (m_currentCurve->IsCrossStaff()) return;
+    const StaffAlignment *alignment = m_currentCurve->GetAlignment();
+    const Staff *staff = alignment ? alignment->GetStaff() : NULL;
+    if (!staff) return;
+
+    // A thin end lying along a staff line reads as part of the line. Within a fifth of a space of a line the end
+    // goes on, away from its note, to three tenths of a space beyond the line.
+    const int space = 2 * unit;
+    const int near = space / 5;
+    const int clear = 3 * space / 10;
+    const int top = staff->GetDrawingY();
+    const int bottom = top - (staff->m_drawingLines - 1) * space;
+    const int outward = (m_currentCurve->GetDir() == curvature_CURVEDIR_above) ? 1 : -1;
+
+    auto shiftFor = [&](int y) {
+        if ((y > top + near) || (y < bottom - near)) return 0;
+        // The nearest line, and how far beyond it (away from the notes) the end lies
+        const int line = top - int(std::lround(double(top - y) / space)) * space;
+        const int beyond = (y - line) * outward;
+        if (std::abs(beyond) >= near) return 0;
+        return clear - beyond;
+    };
+
+    const int shiftLeft = shiftFor(bezierCurve.p1.y);
+    const int shiftRight = shiftFor(bezierCurve.p2.y);
+    this->ApplyEndPointShift(bezierCurve, shiftLeft, shiftRight);
 }
 
 void AdjustSlursFunctor::ShapeFromEndPoints(BezierCurve &bezier, const SlurShapeTrial *trial, int unit, int margin,

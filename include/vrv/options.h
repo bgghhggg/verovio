@@ -773,6 +773,7 @@ public:
     OptionBool m_slurUnderByInk;
     OptionBool m_slurTupletNumByFinalCurve;
     OptionBool m_slurShapeByScore;
+    OptionBool m_slurEndsOffStaffLines;
     OptionDbl m_slurSymmetry;
     OptionDbl m_spacingBaseLongest;
     OptionInt m_spacingBraceGroup;

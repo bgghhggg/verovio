@@ -1586,6 +1586,12 @@ Options::Options()
     m_slurShapeByScore.Init(false);
     this->Register(&m_slurShapeByScore, "slurShapeByScore", &m_generalLayout);
 
+    m_slurEndsOffStaffLines.SetInfo("Slur ends off staff lines",
+        "The end of a slur that would lie on a staff line, or within a fifth of a staff space of one, is moved away "
+        "from its note until it stands three tenths of a space clear of the line");
+    m_slurEndsOffStaffLines.Init(false);
+    this->Register(&m_slurEndsOffStaffLines, "slurEndsOffStaffLines", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);
