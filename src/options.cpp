@@ -1583,6 +1583,12 @@ Options::Options()
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);
 
+    m_spacingBaseLongest.SetInfo("Spacing base longest",
+        "With spacingByShortest, the longest note the notes may be spaced from, as a part of a whole note (0.1875 is a "
+        "dotted eighth): a piece whose commonest short note is longer is spaced as if it had notes this short");
+    m_spacingBaseLongest.Init(0.1875, 0.015625, 1.0);
+    this->Register(&m_spacingBaseLongest, "spacingBaseLongest", &m_generalLayout);
+
     m_spacingBraceGroup.SetInfo(
         "Spacing brace group", "Minimum space between staves inside a braced group in MEI units");
     m_spacingBraceGroup.Init(12, 0, 48);
@@ -1592,6 +1598,14 @@ Options::Options()
         "Spacing bracket group", "Minimum space between staves inside a bracketed group in MEI units");
     m_spacingBracketGroup.Init(12, 0, 48);
     this->Register(&m_spacingBracketGroup, "spacingBracketGroup", &m_generalLayout);
+
+    m_spacingByShortest.SetInfo("Spacing by shortest",
+        "Space notes from the commonest short note of the piece: the shortest note of each measure is found, the "
+        "commonest of those (spacingBaseLongest at the longest) takes spacingShortestSpace times this many staff spaces, "
+        "and each doubling of a note's length adds this many more (0 for off, and spacingLinear and "
+        "spacingNonLinear as before)");
+    m_spacingByShortest.Init(0.0, 0.0, 5.0);
+    this->Register(&m_spacingByShortest, "spacingByShortest", &m_generalLayout);
 
     m_spacingDurDetection.SetInfo("Spacing dur detection", "Detect long duration for adjusting spacing");
     m_spacingDurDetection.Init(false);
@@ -1608,6 +1622,11 @@ Options::Options()
     m_spacingOssia.SetInfo("Spacing ossia", "Specify the factor of an ossia spacing in relation to staff spacing");
     m_spacingOssia.Init(0.35, 0.1, 1.0);
     this->Register(&m_spacingOssia, "spacingOssia", &m_generalLayout);
+
+    m_spacingShortestSpace.SetInfo("Spacing shortest space",
+        "With spacingByShortest, the room the commonest short note takes, as a multiple of spacingByShortest");
+    m_spacingShortestSpace.Init(2.0, 0.5, 6.0);
+    this->Register(&m_spacingShortestSpace, "spacingShortestSpace", &m_generalLayout);
 
     m_spacingStaff.SetInfo("Spacing staff", "The staff minimal spacing in MEI units");
     m_spacingStaff.Init(12, 0, 48);

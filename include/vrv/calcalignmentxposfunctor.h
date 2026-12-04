@@ -43,6 +43,13 @@ public:
     void SetLongestActualDur(data_DURATION dur) { m_longestActualDur = dur; }
     ///@}
 
+    /**
+     * The commonest short note of the document: the shortest note, chord or rest of each measure is found, and the
+     * length found in the most measures is taken (the shorter of two found equally often). Zero for a document
+     * without notes.
+     */
+    static Fraction CommonShortestDuration(const Doc *doc);
+
     /*
      * Functor interface
      */
@@ -66,6 +73,8 @@ private:
     int m_previousXRel;
     // Duration of the longest note
     data_DURATION m_longestActualDur;
+    // The note the others are spaced from, as a part of a whole note (spacingByShortest); zero otherwise
+    double m_baseDuration;
     // The estimated justification ratio of the system
     double m_estimatedJustificationRatio;
     // The last alignment that was not timestamp-only

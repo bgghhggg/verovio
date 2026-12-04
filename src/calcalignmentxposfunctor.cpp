@@ -9,7 +9,11 @@
 
 //----------------------------------------------------------------------------
 
+#include "chord.h"
+#include "comparison.h"
 #include "doc.h"
+#include "measure.h"
+#include "note.h"
 #include "system.h"
 
 //----------------------------------------------------------------------------
@@ -28,6 +32,47 @@ CalcAlignmentXPosFunctor::CalcAlignmentXPosFunctor(Doc *doc) : DocFunctor(doc)
     m_estimatedJustificationRatio = 1.0;
     m_lastNonTimestamp = NULL;
     m_measureAligner = NULL;
+    m_baseDuration = 0.0;
+    if (doc->GetOptions()->m_spacingByShortest.GetValue() > 0.0) {
+        // The commonest short note, and no longer than the option allows
+        m_baseDuration
+            = std::min(CommonShortestDuration(doc).ToDouble(), doc->GetOptions()->m_spacingBaseLongest.GetValue());
+    }
+}
+
+Fraction CalcAlignmentXPosFunctor::CommonShortestDuration(const Doc *doc)
+{
+    // How many measures have each length as their shortest
+    std::map<Fraction, int> counts;
+    ListOfConstObjects measures = doc->FindAllDescendantsByType(MEASURE, false);
+    for (const Object *measure : measures) {
+        ListOfConstObjects elements;
+        ClassIdsComparison ids({ CHORD, NOTE, REST });
+        measure->FindAllDescendantsByComparison(&elements, &ids);
+        Fraction shortest(0);
+        for (const Object *object : elements) {
+            const LayerElement *element = vrv_cast<const LayerElement *>(object);
+            assert(element);
+            if (element->IsGraceNote()) continue;
+            // A chord counts once, by its own length
+            if (element->Is(NOTE) && vrv_cast<const Note *>(element)->IsChordTone()) continue;
+            const Fraction duration = element->GetAlignmentDuration(true);
+            if ((duration > Fraction(0)) && ((shortest == Fraction(0)) || (duration < shortest))) shortest = duration;
+        }
+        if (shortest > Fraction(0)) ++counts[shortest];
+    }
+    if (counts.empty()) return Fraction(0);
+
+    // The map runs from the shortest length up, so of two found equally often the shorter is kept
+    Fraction common(0);
+    int most = 0;
+    for (const auto &[duration, count] : counts) {
+        if (count > most) {
+            most = count;
+            common = duration;
+        }
+    }
+    return common;
 }
 
 FunctorCode CalcAlignmentXPosFunctor::VisitAlignment(Alignment *alignment)
@@ -48,7 +93,17 @@ FunctorCode CalcAlignmentXPosFunctor::VisitAlignment(Alignment *alignment)
         return FUNCTOR_CONTINUE;
     }
 
-    if (intervalTime > 0) {
+    if ((intervalTime > 0) && (m_baseDuration > 0.0)) {
+        // From the commonest short note: that note takes a fixed room, each doubling of a length adds one step more,
+        // and a shorter note gives up room in proportion to its length (the minimal distances keep heads apart)
+        const double step = m_doc->GetOptions()->m_spacingByShortest.GetValue();
+        const double shortestSteps = m_doc->GetOptions()->m_spacingShortestSpace.GetValue();
+        const double ratio = intervalTime.ToDouble() / m_baseDuration;
+        const double steps = (ratio >= 1.0) ? (shortestSteps + log2(ratio)) : (shortestSteps - 1.0 + ratio);
+        // Staff spaces to the units the position is counted in
+        intervalXRel = int(std::max(0.0, steps) * step * 2.0 * m_doc->GetDrawingUnit(100) / DEFINITION_FACTOR);
+    }
+    else if (intervalTime > 0) {
         intervalXRel = Alignment::HorizontalSpaceForDuration(intervalTime, m_longestActualDur,
             m_doc->GetOptions()->m_spacingLinear.GetValue(), m_doc->GetOptions()->m_spacingNonLinear.GetValue());
         // LogDebug("CalcAlignmentXPos: intervalTime=%.2f intervalXRel=%d", intervalTime, intervalXRel);

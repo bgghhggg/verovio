@@ -773,12 +773,15 @@ public:
     OptionBool m_slurUnderByInk;
     OptionBool m_slurTupletNumByFinalCurve;
     OptionDbl m_slurSymmetry;
+    OptionDbl m_spacingBaseLongest;
     OptionInt m_spacingBraceGroup;
     OptionInt m_spacingBracketGroup;
+    OptionDbl m_spacingByShortest;
     OptionBool m_spacingDurDetection;
     OptionDbl m_spacingLinear;
     OptionDbl m_spacingNonLinear;
     OptionDbl m_spacingOssia;
+    OptionDbl m_spacingShortestSpace;
     OptionInt m_spacingStaff;
     OptionDbl m_stemSpacingCorrection;
     OptionInt m_spacingSystem;
