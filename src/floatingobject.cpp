@@ -858,7 +858,7 @@ std::pair<int, int> FloatingCurvePositioner::CalcDirectionalLeftRightAdjustment(
             for (int i = 0; i < count; ++i) {
                 if (rects[i][0].y <= boxTopY) continue;
                 for (const int x : { rects[i][0].x, rects[i][1].x }) {
-                    const int y = this->CalcCurveYAt(bottomBezier, p1, p2, x) - margin / 4;
+                    const int y = this->CalcCurveYAt(bottomBezier, p1, p2, x) - margin / 2;
                     const int adjustment = std::max(rects[i][0].y - y, 0);
                     if (x <= middle) {
                         leftAdjustment = std::max(leftAdjustment, adjustment);
@@ -916,7 +916,7 @@ std::pair<int, int> FloatingCurvePositioner::CalcDirectionalLeftRightAdjustment(
             for (int i = 0; i < count; ++i) {
                 if (rects[i][1].y >= boxBottomY) continue;
                 for (const int x : { rects[i][0].x, rects[i][1].x }) {
-                    const int y = this->CalcCurveYAt(topBezier, p1, p2, x) + margin / 4;
+                    const int y = this->CalcCurveYAt(topBezier, p1, p2, x) + margin / 2;
                     const int adjustment = std::max(y - rects[i][1].y, 0);
                     if (x <= middle) {
                         leftAdjustment = std::max(leftAdjustment, adjustment);
