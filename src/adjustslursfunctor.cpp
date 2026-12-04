@@ -10,6 +10,7 @@
 //----------------------------------------------------------------------------
 
 #include "doc.h"
+#include "elementpart.h"
 #include "floatingobject.h"
 #include "slur.h"
 #include "staff.h"
@@ -169,6 +170,14 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
         m_currentCurve->UpdatePoints(bezier);
     }
 
+    // With slurShapeByScore the curve and what it spans are kept as they stand here, so that other shapes can be
+    // tried from the same beginning
+    const bool shapeByScore = m_doc->GetOptions()->m_slurShapeByScore.GetValue()
+        && (m_currentCurve->GetDir() != curvature_CURVEDIR_mixed) && !m_currentSlur->HasBulge();
+    const BezierCurve start = bezier;
+    std::vector<char> startFlags;
+    if (shapeByScore) startFlags = this->SpannedFlags();
+
     // STEP 3: Calculate the vertical adjustment of endpoints. This shifts the slur vertically.
     // Only collisions near the endpoints are taken into account.
     int endPointShiftLeft = 0;
@@ -182,6 +191,33 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
         return;
     }
 
+    // STEP 4 to 6: place and lift the control points, and mend the shape
+    this->ShapeFromEndPoints(bezier, NULL, unit, margin, flexibility, symmetry);
+
+    // The shape that came out may have an end stood on end: try others, and keep the best
+    const bool numbersOut
+        = shapeByScore && this->ChooseShapeByScore(bezier, start, startFlags, unit, margin, flexibility, symmetry);
+
+    if (m_doc->GetOptions()->m_slurTupletNumByFinalCurve.GetValue() || numbersOut) {
+        // What is still left out is handed to its tuplet, which moves the number if the finished curve meets it
+        for (CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
+            if (!spannedElement->m_beyond || !spannedElement->m_discarded) continue;
+            const LayerElement *tupletNum = dynamic_cast<const LayerElement *>(spannedElement->m_boundingBox);
+            const Object *parent = tupletNum ? tupletNum->GetParent() : NULL;
+            if (parent && parent->Is(TUPLET)) {
+                // Exceptional case where the slur actually modifies a spanned element
+                const_cast<Tuplet *>(vrv_cast<const Tuplet *>(parent))->AddPassingSlur(m_currentCurve);
+            }
+        }
+    }
+
+    // Since we are going to redraw it, reset its bounding box
+    m_currentCurve->ResetBoundingBox();
+}
+
+void AdjustSlursFunctor::ShapeFromEndPoints(BezierCurve &bezier, const SlurShapeTrial *trial, int unit, int margin,
+    double flexibility, double symmetry) const
+{
     // STEP 4: Calculate the horizontal offset of the control points.
     // The idea is to shift control points to the outside if there is an obstacle in the vicinity of the corresponding
     // endpoint. For C1 we consider the largest angle <)BP1P2 where B is a colliding left bounding box corner and choose
@@ -197,6 +233,15 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
             bezier.UpdateControlPoints();
             m_currentCurve->UpdatePoints(bezier);
         }
+    }
+
+    // A trial stands the control points in from the ends by its own measure
+    if (trial && ((trial->indentLeft > 0.0) || (trial->indentRight > 0.0))) {
+        const int dist = bezier.p2.x - bezier.p1.x;
+        if (trial->indentLeft > 0.0) bezier.SetLeftControlOffset(trial->indentLeft * dist);
+        if (trial->indentRight > 0.0) bezier.SetRightControlOffset(trial->indentRight * dist);
+        bezier.UpdateControlPoints();
+        m_currentCurve->UpdatePoints(bezier);
     }
 
     // STEP 5: Calculate the vertical shift of the control points.
@@ -217,8 +262,10 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
     // for what else it spans: where it now reaches such a number, and clearing the number asks little of the curve, the
     // number is an obstacle like any other, and the ends and the control points are shifted once more for it. (A
     // number it would cost too much to clear is moved out of the curve instead, in AdjustTupletWithSlursFunctor.)
-    if (m_doc->GetOptions()->m_slurTupletNumByFinalCurve.GetValue()) {
+    if (m_doc->GetOptions()->m_slurTupletNumByFinalCurve.GetValue() && !(trial && trial->numbersOut)) {
         for (int pass = 0; (pass < 2) && this->RestoreTupletNums(bezier, margin); ++pass) {
+            int endPointShiftLeft = 0;
+            int endPointShiftRight = 0;
             std::tie(endPointShiftLeft, endPointShiftRight) = this->CalcEndPointShift(bezier, flexibility, margin);
             this->ApplyEndPointShift(bezier, endPointShiftLeft, endPointShiftRight);
             const ControlPointAdjustment again = this->CalcControlPointVerticalShift(bezier, symmetry, margin);
@@ -231,16 +278,6 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
             m_currentCurve->SetRequestedStaffSpace(
                 std::max(m_currentCurve->GetRequestedStaffSpace(), again.requestedStaffSpace));
         }
-        // What is still left out is handed to its tuplet, which moves the number if the finished curve meets it
-        for (CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
-            if (!spannedElement->m_beyond || !spannedElement->m_discarded) continue;
-            const LayerElement *tupletNum = dynamic_cast<const LayerElement *>(spannedElement->m_boundingBox);
-            const Object *parent = tupletNum ? tupletNum->GetParent() : NULL;
-            if (parent && parent->Is(TUPLET)) {
-                // Exceptional case where the slur actually modifies a spanned element
-                const_cast<Tuplet *>(vrv_cast<const Tuplet *>(parent))->AddPassingSlur(m_currentCurve);
-            }
-        }
     }
 
     // STEP 6: Adjust the slur shape
@@ -252,9 +289,233 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
         this->LimitSlurHeight(bezier, m_currentCurve->GetDir(), unit);
         m_currentCurve->UpdatePoints(bezier);
     }
+}
 
-    // Since we are going to redraw it, reset its bounding box
-    m_currentCurve->ResetBoundingBox();
+std::vector<char> AdjustSlursFunctor::SpannedFlags() const
+{
+    std::vector<char> flags;
+    for (const CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
+        flags.push_back((spannedElement->m_discarded ? 1 : 0) | (spannedElement->m_beyond ? 2 : 0));
+    }
+    return flags;
+}
+
+void AdjustSlursFunctor::RestoreSpannedFlags(const std::vector<char> &flags) const
+{
+    size_t i = 0;
+    for (CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
+        if (i >= flags.size()) break;
+        spannedElement->m_discarded = (flags[i] & 1);
+        spannedElement->m_beyond = (flags[i] & 2);
+        ++i;
+    }
+}
+
+int AdjustSlursFunctor::LeaveOutTupletNums() const
+{
+    int count = 0;
+    for (CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
+        if (spannedElement->m_discarded) continue;
+        const LayerElement *layerElement = dynamic_cast<const LayerElement *>(spannedElement->m_boundingBox);
+        if (!layerElement || !layerElement->Is(TUPLET_NUM)) continue;
+        // A number on its bracket moves with the bracket, which has its own rule
+        if (vrv_cast<const TupletNum *>(layerElement)->GetAlignedBracket()) continue;
+        const Object *parent = layerElement->GetParent();
+        if (!parent || !parent->Is(TUPLET)) continue;
+        spannedElement->m_discarded = true;
+        spannedElement->m_beyond = true;
+        ++count;
+    }
+    return count;
+}
+
+void AdjustSlursFunctor::ShapeTrial(BezierCurve &bezierCurve, const SlurShapeTrial &trial,
+    const std::vector<char> &flags, int unit, int margin, double flexibility, double symmetry) const
+{
+    this->RestoreSpannedFlags(flags);
+    if (trial.numbersOut) this->LeaveOutTupletNums();
+    m_currentCurve->UpdatePoints(bezierCurve);
+
+    int endPointShiftLeft = 0;
+    int endPointShiftRight = 0;
+    std::tie(endPointShiftLeft, endPointShiftRight) = this->CalcEndPointShift(bezierCurve, flexibility, margin);
+    this->ApplyEndPointShift(bezierCurve, endPointShiftLeft + trial.liftLeft, endPointShiftRight + trial.liftRight);
+
+    const bool plain = (trial.indentLeft <= 0.0) && (trial.indentRight <= 0.0) && !trial.numbersOut;
+    this->ShapeFromEndPoints(bezierCurve, plain ? NULL : &trial, unit, margin, flexibility, symmetry);
+}
+
+namespace {
+
+    // The angle at p between the lines to a and to b, in degrees
+    double AngleAt(const Point &p, const Point &a, const Point &b)
+    {
+        const double ax = a.x - p.x;
+        const double ay = a.y - p.y;
+        const double bx = b.x - p.x;
+        const double by = b.y - p.y;
+        const double la = std::hypot(ax, ay);
+        const double lb = std::hypot(bx, by);
+        if ((la == 0.0) || (lb == 0.0)) return 0.0;
+        const double c = std::max(-1.0, std::min(1.0, (ax * bx + ay * by) / (la * lb)));
+        return acos(c) * 180.0 / M_PI;
+    }
+
+    // The steeper of the two ends of a curve against the line between its ends
+    double SteeperEnd(const BezierCurve &bezierCurve)
+    {
+        return std::max(AngleAt(bezierCurve.p1, bezierCurve.c1, bezierCurve.p2),
+            AngleAt(bezierCurve.p2, bezierCurve.c2, bezierCurve.p1));
+    }
+
+} // namespace
+
+double AdjustSlursFunctor::ScoreShape(const BezierCurve &bezierCurve, const SlurShapeTrial &trial, double allowance,
+    int unit, int margin) const
+{
+    // Every part is weighed in the same coin: one is what an end ten degrees too steep costs
+    const double space = 2.0 * unit;
+    const double width = bezierCurve.p2.x - bezierCurve.p1.x;
+    const double rise = bezierCurve.p2.y - bezierCurve.p1.y;
+    const double length = std::max(1.0, std::hypot(width, rise));
+    double cost = 0.0;
+
+    // An end steeper than the slur's first shape allows, against the line between the ends, and an end that stands
+    // nearly upright on the page
+    const Point level1(bezierCurve.p1.x + 100, bezierCurve.p1.y);
+    const Point level2(bezierCurve.p2.x - 100, bezierCurve.p2.y);
+    const double steep[2] = { AngleAt(bezierCurve.p1, bezierCurve.c1, bezierCurve.p2),
+        AngleAt(bezierCurve.p2, bezierCurve.c2, bezierCurve.p1) };
+    const double upright[2] = { AngleAt(bezierCurve.p1, bezierCurve.c1, level1),
+        AngleAt(bezierCurve.p2, bezierCurve.c2, level2) };
+    for (int i = 0; i < 2; ++i) {
+        cost += pow(std::max(0.0, steep[i] - allowance) / 10.0, 2.0);
+        cost += pow(std::max(0.0, upright[i] - 70.0) / 10.0, 2.0);
+    }
+
+    // An end lifted away from its note: two a staff space, dearer on a short slur, and dearer still where one end
+    // alone is lifted and the slur no longer runs the way its notes do
+    cost += 2.0 * (trial.liftLeft + trial.liftRight) / space * (1.0 + 2.0 * space / length);
+    cost += 6.0 * std::abs(trial.liftLeft - trial.liftRight) / length;
+
+    // The control points too near each other along the line between the ends (the slur comes to a point), one of
+    // them past the middle, or one behind its own end
+    const double dx = width / length;
+    const double dy = rise / length;
+    const double along1
+        = ((bezierCurve.c1.x - bezierCurve.p1.x) * dx + (bezierCurve.c1.y - bezierCurve.p1.y) * dy) / length;
+    const double along2
+        = ((bezierCurve.p2.x - bezierCurve.c2.x) * dx + (bezierCurve.p2.y - bezierCurve.c2.y) * dy) / length;
+    cost += 2.0 * pow(std::max(0.0, along1 + along2 - 0.68) / 0.1, 2.0);
+    cost += 2.0 * pow(std::max(0.0, std::max(along1, along2) - 0.42) / 0.1, 2.0);
+    cost += 2.0 * pow(std::max(0.0, -std::min(along1, along2)) / 0.05, 2.0);
+
+    // Height beyond what the length allows (LimitSlurHeight): three a staff space
+    const int sign = (m_currentCurve->GetDir() == curvature_CURVEDIR_above) ? 1 : -1;
+    double height = 0.0;
+    for (int i = 1; i < 16; ++i) {
+        const double t = i / 16.0;
+        const double u = 1.0 - t;
+        const double x = u * u * u * bezierCurve.p1.x + 3 * u * u * t * bezierCurve.c1.x
+            + 3 * u * t * t * bezierCurve.c2.x + t * t * t * bezierCurve.p2.x;
+        const double y = u * u * u * bezierCurve.p1.y + 3 * u * u * t * bezierCurve.c1.y
+            + 3 * u * t * t * bezierCurve.c2.y + t * t * t * bezierCurve.p2.y;
+        const double over = sign * (y - (bezierCurve.p1.y + rise * (x - bezierCurve.p1.x) / width));
+        height = std::max(height, over * width / length);
+    }
+    double ratio = m_doc->GetOptions()->m_slurHeightRatio.GetValue();
+    if (ratio <= 0.0) ratio = 0.3;
+    const double limit = std::min(std::max(ratio * length, 2.0 * unit), 5.0 * unit);
+    cost += 3.0 * std::max(0.0, height - limit) / space;
+
+    // What the curve passes closer than its margin (four a staff space), and what it runs into outright (thirty:
+    // no shape should buy its ends with a collision)
+    double close = 0.0;
+    double struck = 0.0;
+    for (const CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
+        if (spannedElement->m_discarded) continue;
+        bool discard = false;
+        int intersectionLeft, intersectionRight;
+        std::tie(intersectionLeft, intersectionRight) = m_currentCurve->CalcDirectionalLeftRightAdjustment(
+            spannedElement->m_boundingBox, spannedElement->m_isBelow, discard, margin);
+        if (discard) continue;
+        close += std::max(0, std::max(intersectionLeft, intersectionRight));
+        std::tie(intersectionLeft, intersectionRight) = m_currentCurve->CalcDirectionalLeftRightAdjustment(
+            spannedElement->m_boundingBox, spannedElement->m_isBelow, discard, 0);
+        if (!discard) struck += std::max(0, std::max(intersectionLeft, intersectionRight));
+    }
+    cost += 4.0 * close / space;
+    cost += 30.0 * struck / space;
+
+    // A little for leaving the usual rule at all, so that equal shapes fall to the usual one: a control point
+    // placed by the trial, a tuplet number moved out of the slur
+    cost += 0.3 * (((trial.indentLeft > 0.0) ? 1 : 0) + ((trial.indentRight > 0.0) ? 1 : 0));
+    if (trial.numbersOut) cost += 0.8;
+
+    return cost;
+}
+
+bool AdjustSlursFunctor::ChooseShapeByScore(BezierCurve &bezierCurve, const BezierCurve &start,
+    const std::vector<char> &startFlags, int unit, int margin, double flexibility, double symmetry) const
+{
+    if (start.p1.x >= start.p2.x) return false;
+
+    // What an end may be without anything having pushed it: the slur's first shape, and a little more
+    const double allowance = std::max(45.0, SteeperEnd(start) + 5.0);
+    // Nothing to mend where neither end stands up
+    if (SteeperEnd(bezierCurve) <= allowance + 5.0) return false;
+
+    const SlurShapeTrial usual = { 0, 0, 0.0, 0.0, false };
+    double best = this->ScoreShape(bezierCurve, usual, allowance, unit, margin);
+    const double first = best;
+    SlurShapeTrial chosen = usual;
+
+    auto attempt = [&](const SlurShapeTrial &trial) {
+        BezierCurve curve = start;
+        this->ShapeTrial(curve, trial, startFlags, unit, margin, flexibility, symmetry);
+        const double cost = this->ScoreShape(curve, trial, allowance, unit, margin);
+        if (cost < best) {
+            best = cost;
+            chosen = trial;
+        }
+    };
+
+    // First the control points alone: each stood in from its end by a fifth to a third of the slur's width
+    const double indents[] = { 0.0, 0.22, 0.28, 0.34 };
+    for (double indentLeft : indents) {
+        for (double indentRight : indents) {
+            if ((indentLeft == 0.0) && (indentRight == 0.0)) continue;
+            attempt({ 0, 0, indentLeft, indentRight, false });
+        }
+    }
+
+    // Then a tuplet number under the slur moved out of it, where the slur is otherwise as usual or as just found
+    this->RestoreSpannedFlags(startFlags);
+    if (this->LeaveOutTupletNums() > 0) {
+        const SlurShapeTrial found = chosen;
+        attempt({ 0, 0, 0.0, 0.0, true });
+        attempt({ 0, 0, found.indentLeft, found.indentRight, true });
+    }
+
+    // Last the ends lifted by half a space or a whole one, from the usual shape and from the best so far
+    const SlurShapeTrial found = chosen;
+    for (int liftLeft = 0; liftLeft <= 2; ++liftLeft) {
+        for (int liftRight = 0; liftRight <= 2; ++liftRight) {
+            if (!liftLeft && !liftRight) continue;
+            attempt({ liftLeft * unit, liftRight * unit, found.indentLeft, found.indentRight, found.numbersOut });
+            if ((found.indentLeft > 0.0) || (found.indentRight > 0.0)) {
+                attempt({ liftLeft * unit, liftRight * unit, 0.0, 0.0, found.numbersOut });
+            }
+        }
+    }
+
+    // The winner is shaped once more, so that the curve and what it leaves out stand as it left them. A shape that
+    // is not better by a clear step gives way to the usual one.
+    if (first - best < 1.0) chosen = usual;
+    bezierCurve = start;
+    this->ShapeTrial(bezierCurve, chosen, startFlags, unit, margin, flexibility, symmetry);
+
+    return chosen.numbersOut;
 }
 
 void AdjustSlursFunctor::AdjustOuterSlur(const ArrayOfFloatingCurvePositioners &innerCurves, int unit) const

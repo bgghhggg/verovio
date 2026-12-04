@@ -1579,6 +1579,13 @@ Options::Options()
     m_slurTupletNumByFinalCurve.Init(false);
     this->Register(&m_slurTupletNumByFinalCurve, "slurTupletNumByFinalCurve", &m_generalLayout);
 
+    m_slurShapeByScore.SetInfo("Slur shape by score",
+        "A slur whose end was stood on end by what the slur had to clear is shaped again: other places for its control "
+        "points and small lifts of its ends are tried through the same steps, each shape is scored (the steepness of "
+        "its ends, its height, how far its ends left their notes, what it still touches) and the best is kept");
+    m_slurShapeByScore.Init(false);
+    this->Register(&m_slurShapeByScore, "slurShapeByScore", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);

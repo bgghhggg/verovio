@@ -27,6 +27,22 @@ struct ControlPointConstraint {
 };
 
 //----------------------------------------------------------------------------
+// SlurShapeTrial
+//----------------------------------------------------------------------------
+/**
+ * One shape tried for a slur (slurShapeByScore): each end lifted away from its note, and each control point stood
+ * in from its end by a part of the slur's width (zero leaves the control point where the usual rule puts it)
+ */
+struct SlurShapeTrial {
+    int liftLeft;
+    int liftRight;
+    double indentLeft;
+    double indentRight;
+    // The tuplet numbers under the slur are left out of its collisions, and moved out of the finished slur
+    bool numbersOut;
+};
+
+//----------------------------------------------------------------------------
 // ControlPointAdjustment
 //----------------------------------------------------------------------------
 /**
@@ -135,6 +151,35 @@ private:
      * both ends by the excess and flattens, its highest point staying where the obstacles put it.
      */
     void LimitSlurHeight(BezierCurve &bezierCurve, curvature_CURVEDIR dir, int unit) const;
+    ///@}
+
+    /**
+     * @name With slurShapeByScore, a slur whose end was stood on end by what it had to clear is shaped again. Other
+     * places for the control points and small lifts of the ends are tried through the same steps, each shape is
+     * scored, and the best is kept.
+     */
+    ///@{
+    // The control points placed and lifted for a curve whose ends are set (steps 4 to 6); a trial names other indents
+    void ShapeFromEndPoints(BezierCurve &bezierCurve, const SlurShapeTrial *trial, int unit, int margin,
+        double flexibility, double symmetry) const;
+
+    // The ends shifted (step 3), by a trial's lifts as well, and the curve shaped from them
+    void ShapeTrial(BezierCurve &bezierCurve, const SlurShapeTrial &trial, const std::vector<char> &flags, int unit,
+        int margin, double flexibility, double symmetry) const;
+
+    // What a shape costs: the lower the better
+    double ScoreShape(const BezierCurve &bezierCurve, const SlurShapeTrial &trial, double allowance, int unit,
+        int margin) const;
+
+    // Try the other shapes and keep the best; true if the tuplet numbers are to be moved out of it
+    bool ChooseShapeByScore(BezierCurve &bezierCurve, const BezierCurve &start, const std::vector<char> &startFlags,
+        int unit, int margin, double flexibility, double symmetry) const;
+
+    // Which spanned elements are left out of the collisions, kept and put back between trials
+    std::vector<char> SpannedFlags() const;
+    void RestoreSpannedFlags(const std::vector<char> &flags) const;
+    // Leave the tuplet numbers that stand without a bracket out of the collisions; how many
+    int LeaveOutTupletNums() const;
     ///@}
 
     /**
