@@ -776,6 +776,7 @@ public:
     OptionBool m_slurEndsOffStaffLines;
     OptionDbl m_slurShapeByLength;
     OptionDbl m_slurShapeIndentRatio;
+    OptionBool m_slurMarkByFinalPlace;
     OptionDbl m_slurSymmetry;
     OptionDbl m_spacingBaseLongest;
     OptionInt m_spacingBraceGroup;

@@ -1606,6 +1606,12 @@ Options::Options()
     m_slurShapeIndentRatio.Init(2.0, 1.0, 8.0);
     this->Register(&m_slurShapeIndentRatio, "slurShapeIndentRatio", &m_generalLayout);
 
+    m_slurMarkByFinalPlace.SetInfo("Slur mark by final place",
+        "Weigh a mark against the slurs and beams it passes again once something else has moved it, so that it is not "
+        "left standing in a slur it was first found to be under");
+    m_slurMarkByFinalPlace.Init(false);
+    this->Register(&m_slurMarkByFinalPlace, "slurMarkByFinalPlace", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);

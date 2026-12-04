@@ -142,6 +142,21 @@ FunctorCode AdjustFloatingPositionersFunctor::VisitStaffAlignment(StaffAlignment
             }
         }
 
+        // A slur or a beam is weighed with the mark where it stood at that moment: a mark found to be under a slur,
+        // and then moved out by what comes later in the list, is left standing in the slur. With slurMarkByFinalPlace
+        // the list is gone through again until the mark stays where it is. (Not a fingering: it belongs by its note.)
+        if (m_doc->GetOptions()->m_slurMarkByFinalPlace.GetValue() && (m_classId != FING)) {
+            for (int pass = 0; pass < 3; ++pass) {
+                const int before = positioner->GetDrawingYRel();
+                for (BoundingBox *bbox : overflowBoxes) {
+                    if (positioner->HasHorizontalOverlapWith(bbox, drawingUnit)) {
+                        positioner->CalcDrawingYRel(m_doc, staffAlignment, bbox);
+                    }
+                }
+                if (positioner->GetDrawingYRel() == before) break;
+            }
+        }
+
         // Vertically align extender elements across systems
         positioner->AdjustExtenders();
 
