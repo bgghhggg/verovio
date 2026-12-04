@@ -1592,6 +1592,20 @@ Options::Options()
     m_slurEndsOffStaffLines.Init(false);
     this->Register(&m_slurEndsOffStaffLines, "slurEndsOffStaffLines", &m_generalLayout);
 
+    m_slurShapeByLength.SetInfo("Slur shape by length",
+        "The height, in staff spaces, that the control points of the longest slurs approach (0 for off). A slur's first "
+        "shape then follows its length as an engraver draws it: the height and the distance of the control points from "
+        "the ends both grow with the length and level off, the height at this figure and the distance at "
+        "slurShapeIndentRatio times it, so a short slur is an even arc and a long one is flatter along its middle");
+    m_slurShapeByLength.Init(0.0, 0.0, 4.0);
+    this->Register(&m_slurShapeByLength, "slurShapeByLength", &m_generalLayout);
+
+    m_slurShapeIndentRatio.SetInfo("Slur shape indent ratio",
+        "With slurShapeByLength, the distance of a long slur's control points from its ends levels off at this many "
+        "times the height: 2 gives long slurs rounded ends and a flat middle, 4 keeps them a gentle arc");
+    m_slurShapeIndentRatio.Init(2.0, 1.0, 8.0);
+    this->Register(&m_slurShapeIndentRatio, "slurShapeIndentRatio", &m_generalLayout);
+
     m_slurSymmetry.SetInfo("Slur symmetry", "Slur symmetry - high value means more symmetric slurs");
     m_slurSymmetry.Init(0.0, 0.0, 1.0);
     this->Register(&m_slurSymmetry, "slurSymmetry", &m_generalLayout);

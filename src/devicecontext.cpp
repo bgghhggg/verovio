@@ -66,12 +66,32 @@ void BezierCurve::CalcInitialControlPointParams(const Doc *doc, float angle, int
         offset = std::min(offset, 4 * unit);
     }
 
+    // With slurShapeByLength the height and the distance of the control points from the ends follow the length and
+    // level off: the height at the option's figure (staff spaces), the distance at slurShapeIndentRatio times it. A
+    // short slur is then an even arc, and a long one runs flatter along its middle the smaller that ratio is.
+    const double heightLimit = doc->GetOptions()->m_slurShapeByLength.GetValue();
+    const bool byLength = (heightLimit > 0.0) && (m_leftControlAbove == m_rightControlAbove) && (dist > 0);
+    // Close to x for a small x, and never more than 1
+    auto levelOff = [](double x) { return 2.0 / M_PI * atan(M_PI * x / 2.0); };
+    const double space = 2.0 * unit;
+    const double width = double(dist) / space;
+    if (byLength) {
+        const double indentLimit = heightLimit * doc->GetOptions()->m_slurShapeIndentRatio.GetValue();
+        offset = int(indentLimit * levelOff(width / 3.1 / indentLimit) * space);
+    }
+
     m_leftControlOffset = offset;
     m_rightControlOffset = offset;
 
     // Initialize height
     int height = 0;
-    if (m_leftControlAbove == m_rightControlAbove) {
+    if (byLength) {
+        height = int(heightLimit * levelOff(width / 3.0 / heightLimit) * space);
+        height *= doc->GetOptions()->m_slurCurveFactor.GetValue();
+        height = std::min(height, 2 * doc->GetDrawingOctaveSize(staffSize));
+        height = std::min<int>(height, 2 * offset * cos(angle));
+    }
+    else if (m_leftControlAbove == m_rightControlAbove) {
         height = std::max<int>(dist / 5, 1.2 * unit);
         height = std::min(3 * unit, height);
         height *= doc->GetOptions()->m_slurCurveFactor.GetValue();
