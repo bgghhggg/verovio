@@ -1592,6 +1592,12 @@ Options::Options()
     m_slurEndsOffStaffLines.Init(false);
     this->Register(&m_slurEndsOffStaffLines, "slurEndsOffStaffLines", &m_generalLayout);
 
+    m_slurMiddleOffStaffLines.SetInfo("Slur middle off staff lines",
+        "Where the middle of a slur lies along a staff line for most of a staff space or more, make the slur a little "
+        "higher or flatter so that it crosses the line or stands clear of it");
+    m_slurMiddleOffStaffLines.Init(false);
+    this->Register(&m_slurMiddleOffStaffLines, "slurMiddleOffStaffLines", &m_generalLayout);
+
     m_slurShapeByLength.SetInfo("Slur shape by length",
         "The height, in staff spaces, that the control points of the longest slurs approach (0 for off). A slur's first "
         "shape then follows its length as an engraver draws it: the height and the distance of the control points from "

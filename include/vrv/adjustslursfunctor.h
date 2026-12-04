@@ -189,6 +189,11 @@ private:
     void MoveEndsOffStaffLines(BezierCurve &bezierCurve, int unit) const;
 
     /**
+     * Make the slur a little higher or flatter where its middle lies along a staff line (slurMiddleOffStaffLines)
+     */
+    void MoveMiddleOffStaffLines(BezierCurve &bezierCurve, int unit, int margin) const;
+
+    /**
      * Intermediate level helper functions for adjustment w.r.t. inner slurs
      */
     ///@{

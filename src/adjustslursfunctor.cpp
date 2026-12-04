@@ -212,6 +212,7 @@ void AdjustSlursFunctor::AdjustSlur(int unit) const
     }
 
     if (m_doc->GetOptions()->m_slurEndsOffStaffLines.GetValue()) this->MoveEndsOffStaffLines(bezier, unit);
+    if (m_doc->GetOptions()->m_slurMiddleOffStaffLines.GetValue()) this->MoveMiddleOffStaffLines(bezier, unit, margin);
 
     // Since we are going to redraw it, reset its bounding box
     m_currentCurve->ResetBoundingBox();
@@ -246,6 +247,99 @@ void AdjustSlursFunctor::MoveEndsOffStaffLines(BezierCurve &bezierCurve, int uni
     const int shiftLeft = shiftFor(bezierCurve.p1.y);
     const int shiftRight = shiftFor(bezierCurve.p2.y);
     this->ApplyEndPointShift(bezierCurve, shiftLeft, shiftRight);
+}
+
+void AdjustSlursFunctor::MoveMiddleOffStaffLines(BezierCurve &bezierCurve, int unit, int margin) const
+{
+    if (m_currentCurve->GetDir() == curvature_CURVEDIR_mixed) return;
+    if (m_currentCurve->IsCrossStaff()) return;
+    const StaffAlignment *alignment = m_currentCurve->GetAlignment();
+    const Staff *staff = alignment ? alignment->GetStaff() : NULL;
+    if (!staff) return;
+    if (bezierCurve.p1.x >= bezierCurve.p2.x) return;
+
+    // A slur that runs level inside the staff may lie along a staff line, and the line reads as thickened there. The
+    // slur is in reach of a line where its middle line is within a sixth of a space of it (the two then touch).
+    const double space = 2.0 * unit;
+    const double reach = space / 6.0;
+    const double top = staff->GetDrawingY();
+    const int lines = staff->m_drawingLines;
+    const int outward = (m_currentCurve->GetDir() == curvature_CURVEDIR_above) ? 1 : -1;
+
+    // The longest stretch of the curve that stays in reach of one staff line, in staff spaces
+    auto stretchOf = [&](const BezierCurve &curve) {
+        double longest = 0.0;
+        double stretch = 0.0;
+        int lineOfStretch = -1;
+        double lastX = curve.p1.x;
+        const int steps = 64;
+        for (int i = 0; i <= steps; ++i) {
+            const double t = double(i) / steps;
+            const double u = 1.0 - t;
+            const double x = u * u * u * curve.p1.x + 3 * u * u * t * curve.c1.x + 3 * u * t * t * curve.c2.x
+                + t * t * t * curve.p2.x;
+            const double y = u * u * u * curve.p1.y + 3 * u * u * t * curve.c1.y + 3 * u * t * t * curve.c2.y
+                + t * t * t * curve.p2.y;
+            const int line = int(std::lround((top - y) / space));
+            const bool inReach = (line >= 0) && (line < lines) && (std::abs(top - line * space - y) < reach);
+            stretch = (inReach && (line == lineOfStretch)) ? (stretch + x - lastX) : 0.0;
+            lineOfStretch = inReach ? line : -1;
+            longest = std::max(longest, stretch);
+            lastX = x;
+        }
+        return longest / space;
+    };
+
+    const double before = stretchOf(bezierCurve);
+    if (before < 0.8) return;
+
+    // What the curve comes closer to than its margin, in staff spaces (the curve has to be the positioner's own)
+    auto crowding = [&](const BezierCurve &curve) {
+        m_currentCurve->UpdatePoints(curve);
+        double close = 0.0;
+        for (const CurveSpannedElement *spannedElement : *m_currentCurve->GetSpannedElements()) {
+            if (spannedElement->m_discarded) continue;
+            bool discard = false;
+            int intersectionLeft, intersectionRight;
+            std::tie(intersectionLeft, intersectionRight) = m_currentCurve->CalcDirectionalLeftRightAdjustment(
+                spannedElement->m_boundingBox, spannedElement->m_isBelow, discard, margin);
+            if (discard) continue;
+            close += std::max(0, std::max(intersectionLeft, intersectionRight));
+        }
+        return close / space;
+    };
+
+    // The control points are tried a little further out and a little further in, by tenths of a space. A stretch
+    // along a line costs two a staff space beyond the first half, the move one and a half a space, and anything the
+    // curve comes closer to than before four a space; a move inward may not take more than a third of the height.
+    const BezierCurve usual = bezierCurve;
+    const double crowdingBefore = crowding(usual);
+    const double costBefore = 2.0 * std::max(0.0, before - 0.5);
+    const int height = std::min(usual.GetLeftControlHeight(), usual.GetRightControlHeight());
+    double best = costBefore;
+    int chosen = 0;
+    for (int tenths = -3; tenths <= 6; ++tenths) {
+        if (tenths == 0) continue;
+        const int lift = int(tenths * space / 10.0);
+        if ((lift < 0) && (-lift > height / 3)) continue;
+        BezierCurve trial = usual;
+        trial.c1.y += outward * lift;
+        trial.c2.y += outward * lift;
+        double cost = 2.0 * std::max(0.0, stretchOf(trial) - 0.5) + 1.5 * std::abs(tenths) / 10.0;
+        cost += 4.0 * std::max(0.0, crowding(trial) - crowdingBefore);
+        if (cost < best) {
+            best = cost;
+            chosen = lift;
+        }
+    }
+
+    // A move that does not clearly pay gives way to the slur as it was
+    if (costBefore - best < 0.4) chosen = 0;
+    bezierCurve = usual;
+    bezierCurve.c1.y += outward * chosen;
+    bezierCurve.c2.y += outward * chosen;
+    bezierCurve.UpdateControlPointParams();
+    m_currentCurve->UpdatePoints(bezierCurve);
 }
 
 void AdjustSlursFunctor::ShapeFromEndPoints(BezierCurve &bezier, const SlurShapeTrial *trial, int unit, int margin,
