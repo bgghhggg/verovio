@@ -201,17 +201,23 @@ FunctorCode AdjustArticWithSlursFunctor::VisitArtic(Artic *artic)
         });
     }
 
+    // slurArticByDrawnPlace: a slur only ever pushes a mark away from itself. Past the summit of a slur that starts
+    // or ends on the note, Intersects gives the shift that seats the box at the curve's height, which for a mark
+    // already standing beyond it is a move back towards the slur: a down-bow above a marcato came down onto it.
+    const bool awayOnly = m_doc->GetOptions()->m_slurArticByDrawnPlace.GetValue();
+    auto away = [awayOnly, above](int shift) { return !awayOnly ? shift : above ? std::max(shift, 0) : std::min(shift, 0); };
+
     for (FloatingCurvePositioner *curve : artic->m_endSlurPositioners) {
-        int shift = artic->Intersects(
-            curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue());
+        int shift = away(artic->Intersects(
+            curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue()));
         if (shift != 0) {
             artic->SetDrawingYRel(artic->GetDrawingYRel() + shift);
         }
     }
 
     for (FloatingCurvePositioner *curve : artic->m_startSlurPositioners) {
-        int shift = artic->Intersects(
-            curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue());
+        int shift = away(artic->Intersects(
+            curve, CONTENT, m_doc->GetDrawingUnit(100), m_doc->GetOptions()->m_slurUnderByInk.GetValue()));
         if (shift != 0) {
             artic->SetDrawingYRel(artic->GetDrawingYRel() + shift);
         }
