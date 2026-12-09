@@ -334,13 +334,16 @@ void MusicXmlInput::InsertClefIntoObject(
         m_layerTimes.at(layer).emplace(scoreOnset, clef);
     }
     else {
+        // Climb out of every wrapper a clef cannot stand in: a chord, a tremolo (bTrem or fTrem) or a tab group, and
+        // a chord inside a bTrem. Inserted into a bTrem, the clef was drawn after the tremolo's note, so a clef written
+        // before a note with tremolo strokes took effect one note late.
+        Object *child = layerElement;
         Object *parent = layerElement->GetParent();
-        if (parent->IsAnyOf(std::array{ CHORD, FTREM, TABGRP })) {
-            this->InsertClefIntoObject(parent->GetParent(), clef, parent, insertAfter);
+        while (parent && parent->IsAnyOf(std::array{ CHORD, BTREM, FTREM, TABGRP })) {
+            child = parent;
+            parent = parent->GetParent();
         }
-        else {
-            this->InsertClefIntoObject(parent, clef, layerElement, insertAfter);
-        }
+        if (parent) this->InsertClefIntoObject(parent, clef, child, insertAfter);
     }
 }
 
@@ -460,7 +463,9 @@ void MusicXmlInput::AddLayerElement(Layer *layer, LayerElement *element, int dur
     if (!element->GetParent()) return;
 
     m_layerEndTimes[layer] = m_durTotal + duration;
-    if (!element->IsAnyOf(std::array{ BEAM, TUPLET })) {
+    // A tremolo is a wrapper like a beam: added with no duration of its own, it would be filed as ending where its
+    // note starts, and a clef written before that note was put after the tremolo, so after the note.
+    if (!element->IsAnyOf(std::array{ BEAM, TUPLET, BTREM, FTREM })) {
         m_layerTimes[layer].emplace(m_durTotal + duration, element);
     }
 }
