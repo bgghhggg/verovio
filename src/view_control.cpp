@@ -1940,21 +1940,23 @@ void View::DrawDynamSymbolOnly(DeviceContext *dc, Staff *staff, Dynam *dynam, co
     assert(staff);
     assert(dynam);
 
-    dc->SetFont(m_doc->GetDrawingSmuflFont(staff->m_drawingStaffSize, false));
+    // A cue's own dynamic (the MusicXML import marks it @type="cue") is drawn at cue size.
+    const bool cueSize = dynam->HasType() && (dynam->GetType() == "cue");
+    dc->SetFont(m_doc->GetDrawingSmuflFont(staff->m_drawingStaffSize, cueSize));
 
     char32_t enclosingFront, enclosingBack;
     std::tie(enclosingFront, enclosingBack) = dynam->GetEnclosingGlyphs();
 
     // calculate width of the symbol-only dynamic; generally it consists of only one symbol, but in case when it's
     // combination of different dynamics glyphs we need to get total width of all elements
-    const int left = m_doc->GetGlyphLeft(dynamSymbol.at(0), staff->m_drawingStaffSize, false);
+    const int left = m_doc->GetGlyphLeft(dynamSymbol.at(0), staff->m_drawingStaffSize, cueSize);
     int width = 0;
     for (int i = 0; i < (int)dynamSymbol.size(); ++i) {
         if (i == (int)dynamSymbol.size() - 1) {
-            width += m_doc->GetGlyphRight(dynamSymbol.at(i), staff->m_drawingStaffSize, false);
+            width += m_doc->GetGlyphRight(dynamSymbol.at(i), staff->m_drawingStaffSize, cueSize);
         }
         else {
-            width += m_doc->GetGlyphAdvX(dynamSymbol.at(i), staff->m_drawingStaffSize, false);
+            width += m_doc->GetGlyphAdvX(dynamSymbol.at(i), staff->m_drawingStaffSize, cueSize);
         }
     }
 
@@ -1964,12 +1966,12 @@ void View::DrawDynamSymbolOnly(DeviceContext *dc, Staff *staff, Dynam *dynam, co
         std::u32string open;
         open.push_back(enclosingFront);
 
-        this->DrawSmuflString(dc, params.m_x, params.m_y + unit, open, alignment, staff->m_drawingStaffSize);
-        params.m_x += m_doc->GetGlyphWidth(enclosingFront, staff->m_drawingStaffSize, false) - left + unit / 6;
+        this->DrawSmuflString(dc, params.m_x, params.m_y + unit, open, alignment, staff->m_drawingStaffSize, cueSize);
+        params.m_x += m_doc->GetGlyphWidth(enclosingFront, staff->m_drawingStaffSize, cueSize) - left + unit / 6;
     }
 
     // draw dynamics itself
-    this->DrawSmuflString(dc, params.m_x, params.m_y, dynamSymbol, alignment, staff->m_drawingStaffSize);
+    this->DrawSmuflString(dc, params.m_x, params.m_y, dynamSymbol, alignment, staff->m_drawingStaffSize, cueSize);
 
     // draw closing symbol
     if (enclosingBack) {
@@ -1977,7 +1979,7 @@ void View::DrawDynamSymbolOnly(DeviceContext *dc, Staff *staff, Dynam *dynam, co
         close.push_back(enclosingBack);
 
         params.m_x += width + unit / 6;
-        this->DrawSmuflString(dc, params.m_x, params.m_y + unit, close, alignment, staff->m_drawingStaffSize);
+        this->DrawSmuflString(dc, params.m_x, params.m_y + unit, close, alignment, staff->m_drawingStaffSize, cueSize);
     }
 
     dc->ResetFont();

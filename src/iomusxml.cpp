@@ -4103,6 +4103,19 @@ void MusicXmlInput::ReadMusicXmlNote(
             if (!dynam->HasStaff()) {
                 dynam->SetStaff(staff->AttNInteger::StrToXsdPositiveIntegerList(std::to_string(staff->GetN())));
             }
+            // A dynamic whose next note is a cue note (<cue/>, not only a small type), in a bar that holds
+            // only cue notes and rests, is the cue's own dynamic: mark it so it is drawn at cue size. Small
+            // notes alone (a cadenza's run) and a bar where the soloist also plays keep full-size dynamics.
+            if (node.child("cue") && !dynam->HasType()) {
+                bool cueBar = true;
+                for (pugi::xml_node other : node.parent().children("note")) {
+                    if (!other.child("cue") && !other.child("rest")) {
+                        cueBar = false;
+                        break;
+                    }
+                }
+                if (cueBar) dynam->SetType("cue");
+            }
         }
         m_dynamStack.clear();
     }
