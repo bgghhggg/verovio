@@ -1288,6 +1288,12 @@ Options::Options()
     m_beamDamping.Init(0.0, 0.0, 10.0);
     this->Register(&m_beamDamping, "beamDamping", &m_generalLayout);
 
+    m_clefChangeFit.SetInfo("Clef change fit",
+        "Fit a clef change within the measure between the notes by their own ink, not by the beam, tuplet, bracket "
+        "or number that starts or ends beside it");
+    m_clefChangeFit.Init(false);
+    this->Register(&m_clefChangeFit, "clefChangeFit", &m_generalLayout);
+
     m_clefInBeamClear.SetInfo("Clef in beam clear",
         "Keep a clef within a beam half a staff space clear of it, the beam measured without the lift of an earlier "
         "layout");

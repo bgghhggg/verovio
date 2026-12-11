@@ -92,8 +92,14 @@ FunctorCode AdjustClefChangesFunctor::VisitClef(Clef *clef)
     // (below) will yield displacements.
     clef->GetAlignment()->SetXRel(nextAlignment->GetXRel());
 
+    // With clefChangeFit, a note is measured by its own ink: a beam or tuplet (and its bracket and number) is filed
+    // with the alignment it starts at, and its box, from the last drawing, runs over the notes after it and the clef
+    const std::vector<ClassId> wrappers = m_doc->GetOptions()->m_clefChangeFit.GetValue()
+        ? std::vector<ClassId>{ BEAM, FTREM, TUPLET, TUPLET_BRACKET, TUPLET_NUM }
+        : std::vector<ClassId>{};
+
     int previousLeft, previousRight;
-    previousAlignment->GetLeftRight(ns, previousLeft, previousRight);
+    previousAlignment->GetLeftRight(ns, previousLeft, previousRight, wrappers);
     // This typically happens with invisible barlines. Just take the position of the alignment
     if (previousRight == VRV_UNSET) previousRight = previousAlignment->GetXRel();
 
@@ -103,7 +109,7 @@ FunctorCode AdjustClefChangesFunctor::VisitClef(Clef *clef)
         nextLeft = graceAligner->GetGraceGroupLeft(staff->GetN());
     }
     else {
-        nextAlignment->GetLeftRight(ns, nextLeft, nextRight);
+        nextAlignment->GetLeftRight(ns, nextLeft, nextRight, wrappers);
     }
     // This typically happens with invisible barlines or with --grace-rhythm-align but no grace on that staff
     if (nextLeft == -VRV_UNSET) nextLeft = nextAlignment->GetXRel();

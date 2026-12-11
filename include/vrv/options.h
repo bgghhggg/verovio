@@ -708,6 +708,7 @@ public:
     OptionBool m_beamSnap;
     OptionDbl m_beamDamping;
     OptionDbl m_bracketThickness;
+    OptionBool m_clefChangeFit;
     OptionBool m_clefInBeamClear;
     OptionBool m_breaksNoWidow;
     OptionBool m_breaksScoreDefWidth;
