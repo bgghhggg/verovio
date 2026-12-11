@@ -1288,6 +1288,12 @@ Options::Options()
     m_beamDamping.Init(0.0, 0.0, 10.0);
     this->Register(&m_beamDamping, "beamDamping", &m_generalLayout);
 
+    m_clefInBeamClear.SetInfo("Clef in beam clear",
+        "Keep a clef within a beam half a staff space clear of it, the beam measured without the lift of an earlier "
+        "layout");
+    m_clefInBeamClear.Init(false);
+    this->Register(&m_clefInBeamClear, "clefInBeamClear", &m_generalLayout);
+
     m_bracketThickness.SetInfo("Bracket thickness", "The thickness of the system bracket");
     m_bracketThickness.Init(1.0, 0.5, 2.0);
     this->Register(&m_bracketThickness, "bracketThickness", &m_generalLayout);

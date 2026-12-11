@@ -57,6 +57,18 @@ FunctorCode AdjustBeamsFunctor::VisitBeam(Beam *beam)
         }
         else {
             m_outerBeam = beam;
+            if (m_doc->GetOptions()->m_clefInBeamClear.GetValue() && beam->FindDescendantByType(CLEF)) {
+                // The coords outlive a layout and keep the lift this functor gave them last time. Measure a beam
+                // holding a clef without it, or a lift found again here is taken from the lifted beam, too small
+                const bool lifted = std::any_of(beamSegment.m_beamElementCoordRefs.begin(),
+                    beamSegment.m_beamElementCoordRefs.end(),
+                    [](const BeamElementCoord *coord) { return coord->m_overlapMargin != 0; });
+                Layer *layer = vrv_cast<Layer *>(beam->GetFirstAncestor(LAYER));
+                if (lifted && layer && beam->m_beamStaff && !beam->HasStemSameasBeam()) {
+                    for (BeamElementCoord *coord : beamSegment.m_beamElementCoordRefs) coord->m_overlapMargin = 0;
+                    beamSegment.CalcBeam(layer, beam->m_beamStaff, m_doc, beam, beam->GetPlace());
+                }
+            }
             m_y1 = beamSegment.m_beamElementCoordRefs.front()->m_yBeam;
             m_y2 = beamSegment.m_beamElementCoordRefs.back()->m_yBeam;
             m_x1 = beamSegment.m_beamElementCoordRefs.front()->m_x;
@@ -110,7 +122,18 @@ FunctorCode AdjustBeamsFunctor::VisitBeamEnd(Beam *beam)
         }
     }
 
-    // set overlap margin for each coord in the beam
+    // set overlap margin for each coord in the beam (every time for a beam holding a clef with clefInBeamClear,
+    // where the beam was measured without the last one, and then the beam laid out with it, so that what is placed
+    // against the beam from here on, a tuplet number, a slur, finds it where it is drawn)
+    if (m_doc->GetOptions()->m_clefInBeamClear.GetValue() && !beam->HasStemSameasBeam()
+        && beam->FindDescendantByType(CLEF)) {
+        for (BeamElementCoord *coord : beam->m_beamSegment.m_beamElementCoordRefs) {
+            coord->m_overlapMargin = m_overlapMargin;
+        }
+        if (parentLayer && beam->m_beamStaff) {
+            beam->m_beamSegment.CalcBeam(parentLayer, beam->m_beamStaff, m_doc, beam, beam->GetPlace());
+        }
+    }
     if (m_overlapMargin) {
         std::for_each(beam->m_beamSegment.m_beamElementCoordRefs.begin(),
             beam->m_beamSegment.m_beamElementCoordRefs.end(),
@@ -145,9 +168,11 @@ FunctorCode AdjustBeamsFunctor::VisitClef(Clef *clef)
     const int clefBounds = clefPosition
         + ((m_directionBias > 0) ? m_doc->GetGlyphTop(clefCode, staff->m_drawingStaffSize, false)
                                  : m_doc->GetGlyphBottom(clefCode, staff->m_drawingStaffSize, false));
-    // calculate margins for the clef
-    const int leftMargin = m_directionBias * (currentBeamYLeft - clefBounds) - beams * beamWidth;
-    const int rightMargin = m_directionBias * (currentBeamYRight - clefBounds) - beams * beamWidth;
+    // calculate margins for the clef (with clefInBeamClear, half a staff space of white between them)
+    const int clearance
+        = m_doc->GetOptions()->m_clefInBeamClear.GetValue() ? m_doc->GetDrawingUnit(staff->m_drawingStaffSize) : 0;
+    const int leftMargin = m_directionBias * (currentBeamYLeft - clefBounds) - beams * beamWidth - clearance;
+    const int rightMargin = m_directionBias * (currentBeamYRight - clefBounds) - beams * beamWidth - clearance;
     int overlapMargin = std::min(leftMargin, rightMargin);
     if (overlapMargin >= 0) return FUNCTOR_CONTINUE;
     // calculate offset required for the beam
