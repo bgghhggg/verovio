@@ -1167,7 +1167,11 @@ std::pair<int, bool> LayerElement::CalcElementHorizontalOverlap(const Doc *doc,
                     else if ((currentNote->GetDrawingDur() > DURATION_2) && (previousDuration > DURATION_2)) {
                         isInUnison = true;
                     }
-                    if (isInUnison && (currentNote->GetDots() == previousNote->GetDots())) {
+                    // With unisonAcrossDots, a dotted and an undotted note (or two with unlike dots) share the
+                    // head: the dots stay on their own note and are placed after the shared head
+                    const bool dotsAllowUnison = (currentNote->GetDots() == previousNote->GetDots())
+                        || doc->GetOptions()->m_unisonAcrossDots.GetValue();
+                    if (isInUnison && dotsAllowUnison) {
                         continue;
                     }
                     else {

@@ -1750,6 +1750,12 @@ Options::Options()
     m_tupletNumHead.Init(false);
     this->Register(&m_tupletNumHead, "tupletNumHead", &m_generalLayout);
 
+    m_unisonAcrossDots.SetInfo("Unison across dots",
+        "Let two voices share the head of a unison whose notes differ only in their dots, the dotted note's dot "
+        "drawn after it, as engraved plates print it");
+    m_unisonAcrossDots.Init(false);
+    this->Register(&m_unisonAcrossDots, "unisonAcrossDots", &m_generalLayout);
+
     /********* selectors *********/
 
     m_selectors.SetLabel("Loading selectors and processing", "3-selectors");
