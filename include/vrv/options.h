@@ -808,6 +808,7 @@ public:
     OptionDbl m_tupletBracketThickness;
     OptionBool m_tupletNumHead;
     OptionBool m_unisonAcrossDots;
+    OptionBool m_layerStemsApart;
 
     /**
      * Selectors

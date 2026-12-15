@@ -1130,6 +1130,37 @@ std::pair<int, bool> LayerElement::CalcElementHorizontalOverlap(const Doc *doc,
             Note *previousNote = vrv_cast<Note *>(otherElements.at(i));
             assert(previousNote);
             isUnisonElement = currentNote->IsUnisonWith(previousNote, true);
+            // With layerStemsApart, two single notes of different layers that start together with their stems
+            // the same way and their heads a third or more apart would be drawn on one stem, though they differ
+            // in length; the shorter is set a notehead and a little to the right. The distance is measured from
+            // where the notes stand, so a second pass of the layout adds nothing.
+            if (doc->GetOptions()->m_layerStemsApart.GetValue()) {
+                const data_STEMDIRECTION currentDir = currentNote->GetDrawingStemDir();
+                const bool stemmed = (currentNote->GetDrawingDur() >= DURATION_2)
+                    && (previousNote->GetDrawingDur() >= DURATION_2);
+                const bool plain = !currentNote->IsChordTone() && !previousNote->IsChordTone()
+                    && !currentNote->IsGraceNote() && !previousNote->IsGraceNote() && !currentNote->GetDrawingCueSize()
+                    && !previousNote->GetDrawingCueSize() && !currentNote->m_crossStaff && !previousNote->m_crossStaff
+                    && !currentNote->HasStemSameasNote() && !previousNote->HasStemSameasNote();
+                const bool sameLength = (currentNote->GetDrawingDur() == previousNote->GetDrawingDur())
+                    && (currentNote->GetDots() == previousNote->GetDots());
+                const int locGap = previousNote->GetDrawingLoc() - currentNote->GetDrawingLoc();
+                if (stemmed && plain && !sameLength && (abs(locGap) >= 2)
+                    && ((currentDir == STEMDIRECTION_up) || (currentDir == STEMDIRECTION_down))
+                    && (currentDir == previousNote->GetDrawingStemDir())) {
+                    const int width = 2 * currentNote->GetDrawingRadius(doc);
+                    const int apart = width + 2 * doc->GetDrawingStemWidth(staff->m_drawingStaffSize);
+                    const int gap = previousNote->GetDrawingX() - (currentNote->GetDrawingX() + shift);
+                    if (abs(gap) < width) {
+                        // The shorter goes right: the shorter value, or of one value the fewer dots
+                        const bool currentRight = (currentNote->GetDrawingDur() != previousNote->GetDrawingDur())
+                            ? (currentNote->GetDrawingDur() > previousNote->GetDrawingDur())
+                            : (currentNote->GetDots() < previousNote->GetDots());
+                        shift += currentRight ? (gap + apart) : (gap - apart);
+                    }
+                    continue;
+                }
+            }
             // Unisson, look at the duration for the note heads
             if (unison && currentNote->IsUnisonWith(previousNote, false)) {
                 data_DURATION previousDuration = previousNote->GetDrawingDur();

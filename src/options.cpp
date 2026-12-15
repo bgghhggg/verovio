@@ -1756,6 +1756,12 @@ Options::Options()
     m_unisonAcrossDots.Init(false);
     this->Register(&m_unisonAcrossDots, "unisonAcrossDots", &m_generalLayout);
 
+    m_layerStemsApart.SetInfo("Layer stems apart",
+        "When notes of two layers start together with their stems the same way and their heads apart, and differ "
+        "in length, set the shorter a notehead to the right rather than on the other's stem");
+    m_layerStemsApart.Init(false);
+    this->Register(&m_layerStemsApart, "layerStemsApart", &m_generalLayout);
+
     /********* selectors *********/
 
     m_selectors.SetLabel("Loading selectors and processing", "3-selectors");
