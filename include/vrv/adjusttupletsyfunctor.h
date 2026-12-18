@@ -50,6 +50,8 @@ private:
     ///@{
     void AdjustTupletBracketY(Tuplet *tuplet, const Staff *staff) const;
     void AdjustTupletNumY(Tuplet *tuplet, const Staff *staff) const;
+    // The brackets and numbers of the tuplets nested in a tuplet, on the given side, as obstacles
+    void AddNestedTupletObstacles(const Tuplet *tuplet, data_STAFFREL_basic place, std::list<Point> &obstacles) const;
     ///@}
 
     /**

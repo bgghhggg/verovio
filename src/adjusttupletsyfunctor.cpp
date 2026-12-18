@@ -29,6 +29,12 @@ AdjustTupletsYFunctor::AdjustTupletsYFunctor(Doc *doc) : DocFunctor(doc) {}
 
 FunctorCode AdjustTupletsYFunctor::VisitTuplet(Tuplet *tuplet)
 {
+    // The functor does not go below a tuplet, so the tuplets nested in this one are placed from here, and first:
+    // this one's bracket and number are then set clear of theirs
+    for (Object *object : tuplet->FindAllDescendantsByType(TUPLET)) {
+        if (object->GetFirstAncestor(TUPLET) == tuplet) this->VisitTuplet(vrv_cast<Tuplet *>(object));
+    }
+
     // Nothing to do if there is no number
     if (!tuplet->HasNum()) {
         return FUNCTOR_SIBLINGS;
@@ -90,6 +96,7 @@ void AdjustTupletsYFunctor::AdjustTupletBracketY(Tuplet *tuplet, const Staff *st
             = (bracketPos == STAFFREL_basic_above) ? descendant->GetSelfTop() : descendant->GetSelfBottom();
         obstacles.push_back({ descendant->GetDrawingX(), obstacleY });
     }
+    this->AddNestedTupletObstacles(tuplet, bracketPos, obstacles);
 
     // Calculate the horizontal bracket first
     const int unit = m_doc->GetDrawingUnit(staffSize);
@@ -206,6 +213,15 @@ void AdjustTupletsYFunctor::AdjustTupletNumY(Tuplet *tuplet, const Staff *staff)
         yRel = adjustedPosition;
     }
 
+    // Clear of the brackets and numbers of the tuplets nested in this one
+    std::list<Point> nestedObstacles;
+    this->AddNestedTupletObstacles(tuplet, numPos, nestedObstacles);
+    for (const Point &obstacle : nestedObstacles) {
+        const int nestedYRel = obstacle.y - yReference + numVerticalMargin;
+        if ((numPos == STAFFREL_basic_above) && (nestedYRel > yRel)) yRel = nestedYRel;
+        if ((numPos == STAFFREL_basic_below) && (nestedYRel < yRel)) yRel = nestedYRel;
+    }
+
     FTrem *fTremChild = vrv_cast<FTrem *>(tuplet->FindDescendantByType(FTREM));
     if (fTremChild) {
         const ArrayOfBeamElementCoords *beamElementCoords = fTremChild->GetElementCoords();
@@ -306,10 +322,57 @@ void AdjustTupletsYFunctor::AdjustTupletBracketBeamY(
         if (rightMargin > 0) bracket->SetDrawingYRelRight(sign * (rightMargin - bracketAdjust));
     }
 
+    // Clear of the brackets and numbers of the tuplets nested in this one
+    std::list<Point> nestedObstacles;
+    this->AddNestedTupletObstacles(tuplet, bracketPos, nestedObstacles);
+    if (!nestedObstacles.empty()) {
+        const int xLeft = bracket->GetDrawingXLeft();
+        const int xRight = bracket->GetDrawingXRight();
+        const int yLeft = bracket->GetDrawingYLeft();
+        const int yRight = bracket->GetDrawingYRight();
+        int nestedShift = 0;
+        for (const Point &obstacle : nestedObstacles) {
+            double ratio = (xRight > xLeft) ? double(obstacle.x - xLeft) / double(xRight - xLeft) : 0.0;
+            ratio = std::clamp(ratio, 0.0, 1.0);
+            const int bracketY = yLeft + ratio * (yRight - yLeft);
+            nestedShift = std::max(nestedShift, sign * (obstacle.y - bracketY) + doubleUnit);
+        }
+        if (nestedShift > 0) bracket->SetDrawingYRel(bracket->GetDrawingYRel() + sign * nestedShift);
+    }
+
     if (beam->m_crossStaffContent) {
         if ((bracketPos == STAFFREL_basic_below) && (beam->m_crossStaffContent->GetN() > staff->GetN())) {
             bracket->SetDrawingYRelLeft(bracket->GetDrawingYRelLeft() - doubleUnit / 4);
             bracket->SetDrawingYRelRight(bracket->GetDrawingYRelRight() - doubleUnit / 4);
+        }
+    }
+}
+
+void AdjustTupletsYFunctor::AddNestedTupletObstacles(
+    const Tuplet *tuplet, data_STAFFREL_basic place, std::list<Point> &obstacles) const
+{
+    const bool showHidden = (m_doc->GetOptions()->m_showHidden.GetValue());
+    const int sign = (place == STAFFREL_basic_above) ? 1 : -1;
+
+    for (const Object *object : tuplet->FindAllDescendantsByType(TUPLET)) {
+        const Tuplet *nested = vrv_cast<const Tuplet *>(object);
+        if (!nested->HasNum() || !nested->GetDrawingLeft() || !nested->GetDrawingRight()) continue;
+        if (nested->m_crossStaff) continue;
+
+        const TupletBracket *bracket = vrv_cast<const TupletBracket *>(nested->GetFirst(TUPLET_BRACKET));
+        if (bracket && (nested->GetDrawingBracketPos() == place)
+            && (showHidden || nested->GetBracketVisible() != BOOLEAN_false)) {
+            obstacles.push_back({ bracket->GetDrawingXLeft(), bracket->GetDrawingYLeft() });
+            obstacles.push_back({ bracket->GetDrawingXRight(), bracket->GetDrawingYRight() });
+        }
+
+        const TupletNum *num = vrv_cast<const TupletNum *>(nested->GetFirst(TUPLET_NUM));
+        if (num && (nested->GetDrawingNumPos() == place) && (showHidden || nested->GetNumVisible() != BOOLEAN_false)) {
+            // The number is drawn centred on its middle; its height is that of its last drawing
+            const Staff *staff = nested->GetAncestorStaff();
+            int halfHeight = m_doc->GetDrawingUnit(staff->m_drawingStaffSize);
+            if (num->HasSelfBB()) halfHeight = (num->GetSelfTop() - num->GetSelfBottom()) / 2;
+            obstacles.push_back({ num->GetDrawingXMid(m_doc), num->GetDrawingYMid() + sign * halfHeight });
         }
     }
 }
@@ -382,6 +445,11 @@ AdjustTupletWithSlursFunctor::AdjustTupletWithSlursFunctor(Doc *doc) : DocFuncto
 
 FunctorCode AdjustTupletWithSlursFunctor::VisitTuplet(Tuplet *tuplet)
 {
+    // The functor does not go below a tuplet, so the tuplets nested in this one are seen from here
+    for (Object *object : tuplet->FindAllDescendantsByType(TUPLET)) {
+        if (object->GetFirstAncestor(TUPLET) == tuplet) this->VisitTuplet(vrv_cast<Tuplet *>(object));
+    }
+
     TupletBracket *tupletBracket = vrv_cast<TupletBracket *>(tuplet->GetFirst(TUPLET_BRACKET));
     TupletNum *tupletNum = vrv_cast<TupletNum *>(tuplet->GetFirst(TUPLET_NUM));
 

@@ -25,6 +25,11 @@ AdjustTupletsXFunctor::AdjustTupletsXFunctor(Doc *doc) : DocFunctor(doc) {}
 
 FunctorCode AdjustTupletsXFunctor::VisitTuplet(Tuplet *tuplet)
 {
+    // The functor does not go below a tuplet, so the tuplets nested in this one are placed from here
+    for (Object *object : tuplet->FindAllDescendantsByType(TUPLET)) {
+        if (object->GetFirstAncestor(TUPLET) == tuplet) this->VisitTuplet(vrv_cast<Tuplet *>(object));
+    }
+
     // Nothing to do if there is no number
     if (!tuplet->HasNum()) {
         return FUNCTOR_SIBLINGS;

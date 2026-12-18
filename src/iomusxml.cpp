@@ -4052,8 +4052,12 @@ void MusicXmlInput::ReadMusicXmlNote(
     }
 
     // tuplet end
-    pugi::xpath_node tupletEnd = node.select_node("notations/tuplet[@type='stop']");
-    if (tupletEnd) {
+    // A note may close more than one tuplet (nested tuplets ending together): close one for each number stopped.
+    std::set<std::string> tupletStopNumbers;
+    for (pugi::xpath_node tupletEnd : node.select_nodes("notations/tuplet[@type='stop']")) {
+        tupletStopNumbers.insert(tupletEnd.node().attribute("number").as_string("1"));
+    }
+    for (std::size_t i = 0; i < tupletStopNumbers.size(); ++i) {
         this->RemoveLastFromStack(TUPLET, layer);
     }
 
@@ -4310,6 +4314,55 @@ bool MusicXmlInput::ReadMusicXmlBeamsAndTuplets(const pugi::xml_node &node, Laye
 
     const auto measureNodeChildren = currentMeasure.node().children();
     std::vector<pugi::xml_node> currentMeasureNodes(measureNodeChildren.begin(), measureNodeChildren.end());
+
+    // A note may open more than one tuplet (a triplet of quarters nested in the first half of a triplet of halves,
+    // both starting on its first note). Open each, the one that ends last (the outermost) first, so that the
+    // shorter is read inside the longer; each ends at the next note stopping a tuplet of its number.
+    std::vector<pugi::xml_node> tupletStarts;
+    {
+        std::set<std::string> numbers;
+        for (pugi::xpath_node start : node.select_nodes("notations/tuplet[@type='start']")) {
+            if (numbers.insert(start.node().attribute("number").as_string("1")).second) {
+                tupletStarts.push_back(start.node());
+            }
+        }
+    }
+    if (tupletStarts.size() > 1) {
+        auto endOf = [&node, &currentMeasureNodes](const pugi::xml_node &start) {
+            const std::string number = start.attribute("number").as_string("1");
+            std::string query = "./following-sibling::note[notations/tuplet[@type='stop' and (@number='" + number + "'";
+            if (number == "1") query += " or not(@number)";
+            query += ")]]";
+            const pugi::xml_node end = node.select_node(query.c_str()).node();
+            return std::distance(currentMeasureNodes.begin(),
+                std::find(currentMeasureNodes.begin(), currentMeasureNodes.end(), end));
+        };
+        std::stable_sort(tupletStarts.begin(), tupletStarts.end(),
+            [&endOf](const pugi::xml_node &a, const pugi::xml_node &b) { return endOf(a) > endOf(b); });
+        if (isChord) {
+            // a chord's later notes open no tuplet, as below
+            if (beamStart) this->ReadMusicXmlBeamStart(node, beamStart.node(), layer);
+            return true;
+        }
+        if (!beamStart) {
+            for (const pugi::xml_node &start : tupletStarts) ReadMusicXmlTupletStart(node, start, layer);
+            return true;
+        }
+        // with a beam starting too, the tuplets that end after the beam are opened around it, the others inside it
+        const auto beamEndPosition = std::distance(currentMeasureNodes.begin(),
+            std::find(currentMeasureNodes.begin(), currentMeasureNodes.end(), beamEnd));
+        bool beamRead = false;
+        for (const pugi::xml_node &start : tupletStarts) {
+            if (!beamRead && endOf(start) <= beamEndPosition) {
+                this->ReadMusicXmlBeamStart(node, beamStart.node(), layer);
+                beamRead = true;
+            }
+            ReadMusicXmlTupletStart(node, start, layer);
+        }
+        if (!beamRead) this->ReadMusicXmlBeamStart(node, beamStart.node(), layer);
+        return true;
+    }
+
     // in case note is a start of both beam and tuplet - need to figure which one is longer
     if (beamStart && tupletStart) {
         const auto beamEndIterator = std::find(currentMeasureNodes.begin(), currentMeasureNodes.end(), beamEnd);
