@@ -1338,6 +1338,18 @@ Options::Options()
     m_dynamSingleGlyphs.Init(false);
     this->Register(&m_dynamSingleGlyphs, "dynamSingleGlyphs", &m_generalLayout);
 
+    m_dynamSymbolKerning.SetInfo("Dynam symbol kerning",
+        "Set two letters of a dynamic drawn letter by letter in SMuFL glyphs (fpp, ffp, sff) as the font sets them in its "
+        "own two-letter dynamic (fp, ff, sf)");
+    m_dynamSymbolKerning.Init(false);
+    this->Register(&m_dynamSymbolKerning, "dynamSymbolKerning", &m_generalLayout);
+
+    m_dynamSymbolLetterSpacing.SetInfo("Dynam symbol letter spacing",
+        "The space added between the letters of a dynamic drawn letter by letter in SMuFL glyphs (fpp, sfff), in "
+        "staff spaces (0 for off)");
+    m_dynamSymbolLetterSpacing.Init(0.0, 0.0, 2.0);
+    this->Register(&m_dynamSymbolLetterSpacing, "dynamSymbolLetterSpacing", &m_generalLayout);
+
     m_engravingDefaults.SetInfo("Engraving defaults", "Json describing defaults for engraving SMuFL elements");
     m_engravingDefaults.Init(JsonSource::String, "{}");
     this->Register(&m_engravingDefaults, "engravingDefaults", &m_generalLayout);

@@ -1950,18 +1950,54 @@ void View::DrawDynamSymbolOnly(DeviceContext *dc, Staff *staff, Dynam *dynam, co
     // calculate width of the symbol-only dynamic; generally it consists of only one symbol, but in case when it's
     // combination of different dynamics glyphs we need to get total width of all elements
     const int left = m_doc->GetGlyphLeft(dynamSymbol.at(0), staff->m_drawingStaffSize, cueSize);
+    const int unit = m_doc->GetDrawingUnit(staff->m_drawingStaffSize);
+    // A dynamic of more than one glyph, one with no SMuFL glyph of its own (fpp, ffp, sff), is drawn letter by
+    // letter, each letter at the advance of the one before, without the kerning the font gives the same two letters
+    // in its own two-letter dynamics: in Leland f and f stand 80 units of 1000 wider than in ff, f and p 70 wider
+    // than in fp, and two p touch, bowl to stem, as they do in pp. With dynamSymbolKerning each two letters are set
+    // as in the font's own glyph for them (its advance less the two letters' advances), and with
+    // dynamSymbolLetterSpacing (staff spaces) that much more stands between each letter and the next. steps holds
+    // what is added after each glyph but the last; width includes it.
+    const int glyphCount = (int)dynamSymbol.size();
+    std::vector<int> steps(glyphCount, 0);
+    bool spaced = false;
+    if (glyphCount > 1) {
+        const bool kerning = m_doc->GetOptions()->m_dynamSymbolKerning.GetValue();
+        const double letterSpacing = m_doc->GetOptions()->m_dynamSymbolLetterSpacing.GetValue();
+        const int gap = (int)(letterSpacing * 2 * unit + 0.5);
+        const std::u32string letters = U"pmfrszn";
+        auto letterOf = [&letters](char32_t glyph) -> char32_t {
+            if ((glyph < SMUFL_E520_dynamicPiano) || (glyph > SMUFL_E526_dynamicNiente)) return 0;
+            return letters.at(glyph - SMUFL_E520_dynamicPiano);
+        };
+        for (int i = 0; i < glyphCount - 1; ++i) {
+            int kern = 0;
+            const char32_t first = letterOf(dynamSymbol.at(i));
+            const char32_t second = letterOf(dynamSymbol.at(i + 1));
+            if (kerning && first && second) {
+                const std::u32string pair = { first, second };
+                const std::u32string ligature = Dynam::GetSymbolStr(pair, false);
+                if ((ligature.size() == 1) && m_doc->GetResources().GetGlyph(ligature.at(0))) {
+                    kern = m_doc->GetGlyphAdvX(ligature.at(0), staff->m_drawingStaffSize, cueSize)
+                        - m_doc->GetGlyphAdvX(dynamSymbol.at(i), staff->m_drawingStaffSize, cueSize)
+                        - m_doc->GetGlyphAdvX(dynamSymbol.at(i + 1), staff->m_drawingStaffSize, cueSize);
+                }
+            }
+            steps.at(i) = kern + gap;
+            if (steps.at(i) != 0) spaced = true;
+        }
+    }
     int width = 0;
-    for (int i = 0; i < (int)dynamSymbol.size(); ++i) {
-        if (i == (int)dynamSymbol.size() - 1) {
+    for (int i = 0; i < glyphCount; ++i) {
+        if (i == glyphCount - 1) {
             width += m_doc->GetGlyphRight(dynamSymbol.at(i), staff->m_drawingStaffSize, cueSize);
         }
         else {
-            width += m_doc->GetGlyphAdvX(dynamSymbol.at(i), staff->m_drawingStaffSize, cueSize);
+            width += m_doc->GetGlyphAdvX(dynamSymbol.at(i), staff->m_drawingStaffSize, cueSize) + steps.at(i);
         }
     }
 
     // draw opening symbol
-    const int unit = m_doc->GetDrawingUnit(staff->m_drawingStaffSize);
     if (enclosingFront) {
         std::u32string open;
         open.push_back(enclosingFront);
@@ -1971,7 +2007,32 @@ void View::DrawDynamSymbolOnly(DeviceContext *dc, Staff *staff, Dynam *dynam, co
     }
 
     // draw dynamics itself
-    this->DrawSmuflString(dc, params.m_x, params.m_y, dynamSymbol, alignment, staff->m_drawingStaffSize, cueSize);
+    if (spaced) {
+        // The advances summed as the device context sums them for the whole string, with the steps; each glyph is
+        // then drawn left aligned where it stands, so its bounding box (and the dynamic's) follows the letters.
+        std::vector<int> advances;
+        int total = 0;
+        for (int i = 0; i < glyphCount; ++i) {
+            advances.push_back(m_doc->GetGlyphAdvX(dynamSymbol.at(i), staff->m_drawingStaffSize, cueSize));
+            total += advances.back() + steps.at(i);
+        }
+        int glyphX = params.m_x;
+        if (alignment == HORIZONTALALIGNMENT_center) {
+            glyphX -= total / 2;
+        }
+        else if (alignment == HORIZONTALALIGNMENT_right) {
+            glyphX -= total;
+        }
+        for (int i = 0; i < glyphCount; ++i) {
+            const std::u32string glyph(1, dynamSymbol.at(i));
+            this->DrawSmuflString(
+                dc, glyphX, params.m_y, glyph, HORIZONTALALIGNMENT_left, staff->m_drawingStaffSize, cueSize);
+            glyphX += advances.at(i) + steps.at(i);
+        }
+    }
+    else {
+        this->DrawSmuflString(dc, params.m_x, params.m_y, dynamSymbol, alignment, staff->m_drawingStaffSize, cueSize);
+    }
 
     // draw closing symbol
     if (enclosingBack) {

@@ -717,6 +717,8 @@ public:
     OptionDbl m_dashedBarLineGapLength;
     OptionDbl m_dynamDist;
     OptionBool m_dynamSingleGlyphs;
+    OptionBool m_dynamSymbolKerning;
+    OptionDbl m_dynamSymbolLetterSpacing;
     OptionJson m_engravingDefaults;
     OptionJson m_engravingDefaultsFile;
     OptionDbl m_extenderLineMinSpace;
