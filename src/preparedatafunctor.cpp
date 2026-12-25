@@ -1754,8 +1754,17 @@ FunctorCode PrepareFloatingGrpsFunctor::VisitMeasureEnd(Measure *measure)
     // dictate their linkage. With this, linking dynamics to hairpin is prioritized and hairpins are linked only after
     // all dynamics were processed.
 
+    // One above the staff and one below it are two marks, not one
+    auto apart = [](const Dynam *dynam, const Hairpin *hairpin) {
+        const data_STAFFREL dynamPlace = dynam->GetPlace();
+        const data_STAFFREL hairpinPlace = hairpin->GetPlace();
+        return ((dynamPlace == STAFFREL_above) && (hairpinPlace == STAFFREL_below))
+            || ((dynamPlace == STAFFREL_below) && (hairpinPlace == STAFFREL_above));
+    };
+
     for (auto &dynam : m_dynams) {
         for (auto &hairpin : m_hairpins) {
+            if (apart(dynam, hairpin)) continue;
             if ((hairpin->GetEnd() == dynam->GetStart()) && (hairpin->GetStaff() == dynam->GetStaff())) {
                 if (!hairpin->GetRightLink()) hairpin->SetRightLink(dynam);
             }
@@ -1764,6 +1773,7 @@ FunctorCode PrepareFloatingGrpsFunctor::VisitMeasureEnd(Measure *measure)
 
     for (auto &hairpin : m_hairpins) {
         for (auto &dynam : m_dynams) {
+            if (apart(dynam, hairpin)) continue;
             if ((dynam->GetStart() == hairpin->GetStart()) && (dynam->GetStaff() == hairpin->GetStaff())) {
                 if (!hairpin->GetLeftLink()) hairpin->SetLeftLink(dynam);
             }
