@@ -747,6 +747,19 @@ void MusicXmlInput::CloseTie(Note *note, int layerNum)
     }
 }
 
+bool MusicXmlInput::CloseGraceTie(Note *note, int layerNum)
+{
+    for (auto riter = m_tieStack.rbegin(); riter != m_tieStack.rend(); ++riter) {
+        if ((riter->m_note != note) && (riter->m_layerNum == layerNum) && riter->m_note->IsGraceNote()
+            && note->IsEnharmonicWith(riter->m_note)) {
+            riter->m_tie->SetEndid("#" + note->GetID());
+            m_tieStack.erase(std::next(riter).base());
+            return true;
+        }
+    }
+    return false;
+}
+
 void MusicXmlInput::OpenSlur(Measure *measure, short int number, Slur *slur, curvature_CURVEDIR dir)
 {
     // try to match open slur with slur stops within that measure
@@ -2764,7 +2777,7 @@ void MusicXmlInput::ReadMusicXmlDirection(
     // Ottava
     pugi::xml_node xmlShift = typeNode.child("octave-shift");
     if (xmlShift) {
-        const short int staffNum = (!staffNode) ? 1 : staffNode.text().as_int() + staffOffset;
+        const short int staffNum = (!staffNode) ? 1 + staffOffset : staffNode.text().as_int() + staffOffset;
         if (HasAttributeWithValue(xmlShift, "type", "stop")) {
             m_octDis[staffNum] = 0;
             for (auto iter = m_controlElements.begin(); iter != m_controlElements.end(); ++iter) {
@@ -3341,8 +3354,11 @@ void MusicXmlInput::ReadMusicXmlNote(
             const float alterVal = pitch.child("alter").text().as_float();
             const int octaveNum = pitch.child("octave").text().as_int();
             if (!stepStr.empty()) note->SetPname(ConvertStepToPitchName(stepStr));
-            if (m_octDis[staff->GetN()] != 0) {
-                note->SetOct(octaveNum - m_octDis[staff->GetN()]);
+            // An octave line is for the notes on its staff: ask for the staff the note is on, not that of its voice
+            const size_t octStaffN = (noteStaffNum > 0) ? noteStaffNum + staffOffset : staff->GetN();
+            const int octDis = (octStaffN < m_octDis.size()) ? m_octDis[octStaffN] : 0;
+            if (octDis != 0) {
+                note->SetOct(octaveNum - octDis);
                 note->SetOctGes(octaveNum);
             }
             else {
@@ -3974,7 +3990,16 @@ void MusicXmlInput::ReadMusicXmlNote(
         if (!std::strncmp(xmlMordent.node().name(), "inverted", 7)) {
             mordent->SetForm(mordentLog_FORM_upper);
         }
+        // The accidentals of the sign stand right after it in <ornaments>, as with a trill or a turn
+        std::vector<pugi::xml_node> xmlAccidMarks;
+        for (pugi::xml_node xmlAccidMark = xmlMordent.node().next_sibling(); IsElement(xmlAccidMark, "accidental-mark");
+            xmlAccidMark = xmlAccidMark.next_sibling()) {
+            xmlAccidMarks.push_back(xmlAccidMark);
+        }
         for (pugi::xml_node xmlAccidMark : notations.node().children("accidental-mark")) {
+            xmlAccidMarks.push_back(xmlAccidMark);
+        }
+        for (pugi::xml_node xmlAccidMark : xmlAccidMarks) {
             const data_ACCIDENTAL_WRITTEN accid = ConvertAccidentalToAccid(xmlAccidMark.text().as_string());
             if (HasAttributeWithValue(xmlAccidMark, "placement", "above")) {
                 mordent->SetAccidupper(accid);
@@ -4519,8 +4544,9 @@ bool MusicXmlInput::ReadMusicXmlBeamsAndTuplets(const pugi::xml_node &node, Laye
         pugi::xpath_node nodeStaff = node.select_node("staff");
         pugi::xpath_node endBeamStaff = beamEnd.select_node("staff");
 
+        // (grace notes have no time of their own: a <beamSpan> from one to another "ends before it starts" and is lost)
         if (beamEndIterator == currentMeasureNodes.end()
-            || (nodeStaff && endBeamStaff
+            || (!node.child("grace") && nodeStaff && endBeamStaff
                 && (nodeStaff.node().text().as_int() != endBeamStaff.node().text().as_int()))) {
             std::string measureName = (currentMeasure.node().attribute("id"))
                 ? currentMeasure.node().attribute("id").as_string()
@@ -4585,6 +4611,10 @@ void MusicXmlInput::ReadMusicXmlBeamStart(const pugi::xml_node &node, const pugi
     if (m_elementStackMap.at(layer).size() > 0 && m_elementStackMap.at(layer).back()->Is(BEAM)) {
         LogDebug("MusicXML import: Adding a beam to a beam");
         if (!node.child("grace")) return;
+        // A second "begin" in a beam of grace notes not yet ended carries that beam on (written so where a run changes
+        // staff); only within a beam of other notes do grace notes have a beam of their own
+        const Object *first = m_elementStackMap.at(layer).back()->GetFirst();
+        if (first && first->IsLayerElement() && vrv_cast<const LayerElement *>(first)->IsGraceNote()) return;
     }
 
     Beam *beam = new Beam();
@@ -4610,7 +4640,7 @@ void MusicXmlInput::ReadMusicXmlTies(const pugi::xml_node &node, Layer *layer, N
                 m_tieStack.back().m_tie->SetEndid("#" + note->GetID());
                 m_tieStack.pop_back();
             }
-            else {
+            else if (!this->CloseGraceTie(note, layer->GetN())) {
                 this->CloseTie(note, layer->GetN());
             }
         }

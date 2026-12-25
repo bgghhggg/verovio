@@ -501,6 +501,8 @@ private:
     ///@{
     void OpenTie(Note *note, Tie *tie, int layerNum);
     void CloseTie(Note *note, int layerNum);
+    // Ends the tie of a grace note at the note it belongs to: they have the same time, so by time they cannot be matched
+    bool CloseGraceTie(Note *note, int layerNum);
     void OpenSlur(Measure *measure, short int number, Slur *slur, curvature_CURVEDIR dir);
     void CloseSlur(Measure *measure, short int number, LayerElement *element, curvature_CURVEDIR dir);
     void CloseBeamSpan(Staff *staff, Layer *layer, LayerElement *element);
