@@ -221,7 +221,7 @@ void MusicXmlInput::ProcessClefChangeQueue(Section *section)
             delete clefChange.m_clef;
             continue;
         }
-        if (!clefChange.m_scoreOnset && !clefChange.m_afterBarline) {
+        if (!clefChange.m_scoreOnset && !clefChange.m_afterBarline && !clefChange.m_afterOpeningGrace) {
             Measure *previousMeasure = NULL;
             // First try to check whether current measure already exists in the section. Since *measure might
             // not match with the one in the section, comparison search should be done
@@ -302,8 +302,10 @@ void MusicXmlInput::AddClefs(Measure *measure, const musicxml::ClefChange &clefC
             }
         }
         else if (idx != -1) {
+            // (at the start of a measure only a clef after its opening grace notes has a place of its own)
+            const bool hasPlace = (clefChange.m_scoreOnset || clefChange.m_afterOpeningGrace);
             this->InsertClefToLayer(clefChange.m_staff, clefChange.m_layer, clefChange.m_clef, clefChange.m_scoreOnset,
-                clefChange.m_nextGrace);
+                hasPlace ? clefChange.m_nextGrace : NULL);
         }
         else {
             // If staff doesn't have fitting layer for the clef but has layer with mSpace - this should be a case with
@@ -341,7 +343,27 @@ void MusicXmlInput::InsertClefToLayer(
     auto endsAtOnset = [this, scoreOnset](Layer *timedLayer) {
         return m_layerTimes.contains(timedLayer) && m_layerTimes.at(timedLayer).contains(scoreOnset);
     };
-    if (scoreOnset && !nextGrace && !endsAtOnset(layer)) {
+    // The clef after grace notes that end a voice is drawn after them, if it is in their layer
+    auto endsWithGrace = [this, scoreOnset](Layer *timedLayer) {
+        if (!m_layerTimes.contains(timedLayer)) return false;
+        const auto &times = m_layerTimes.at(timedLayer);
+        const auto next = times.upper_bound(scoreOnset);
+        if (next == times.begin()) return false;
+        const auto last = std::prev(next);
+        return ((last->first == scoreOnset) || (scoreOnset == std::numeric_limits<int>::max()))
+            && last->second->IsGraceNote();
+    };
+    Layer *graceLayer = NULL;
+    if (scoreOnset && !nextGrace) {
+        for (Object *object : staffLayers) {
+            Layer *otherLayer = vrv_cast<Layer *>(object);
+            if (endsWithGrace(otherLayer) && (!graceLayer || (otherLayer == layer))) graceLayer = otherLayer;
+        }
+    }
+    if (graceLayer) {
+        layer = graceLayer;
+    }
+    else if (scoreOnset && !nextGrace && !endsAtOnset(layer)) {
         for (Object *object : staffLayers) {
             Layer *otherLayer = vrv_cast<Layer *>(object);
             if (endsAtOnset(otherLayer)) {
@@ -367,7 +389,7 @@ void MusicXmlInput::InsertClefToLayer(
         }
 
         // In case scoreOnset is 0 - add clef before the first element
-        if (!scoreOnset) {
+        if (!scoreOnset && !(nextGrace && (listLayer == layer))) {
             this->InsertClefIntoObject(start->second, clefToAdd, otherLayer, scoreOnset, false);
         }
         // Grace notes are noted down under the time of the note they belong to, where the clef would go after them:
@@ -542,7 +564,7 @@ void MusicXmlInput::AddLayerElement(Layer *layer, LayerElement *element, int dur
 
     m_layerEndTimes[layer] = m_durTotal + duration;
     m_layerPpq[layer] = m_ppq;
-    if ((m_clefBeforeGraceLayer == layer) && element->IsAnyOf(std::array{ CHORD, NOTE })) {
+    if ((m_clefBeforeGraceLayer == layer) && element->IsAnyOf(std::array{ CHORD, NOTE, REST })) {
         for (auto &clefChange : m_clefChangeQueue) {
             if ((clefChange.m_layer == layer) && (clefChange.m_scoreOnset == m_durTotal) && !clefChange.m_nextGrace) {
                 clefChange.m_nextGrace = element;
@@ -3039,6 +3061,14 @@ void MusicXmlInput::ReadMusicXmlNote(
         }
         // A clef written before a grace note: AddLayerElement notes down the grace note it stands before
         if (node.child("grace") && !node.child("chord")) m_clefBeforeGraceLayer = layer;
+        // One read after grace notes at the very start of a measure does not open that measure
+        else if (!m_durTotal && m_layerTimes.contains(layer) && !m_layerTimes.at(layer).empty()
+            && m_layerTimes.at(layer).rbegin()->second->IsGraceNote()) {
+            for (auto iter = m_clefChangeQueue.end() - limit; iter != m_clefChangeQueue.end(); ++iter) {
+                if (iter->m_layer == layer) iter->m_afterOpeningGrace = true;
+            }
+            m_clefBeforeGraceLayer = layer;
+        }
     }
     m_clefChanged = 0;
 

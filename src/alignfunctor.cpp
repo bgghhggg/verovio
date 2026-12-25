@@ -236,7 +236,7 @@ FunctorCode AlignHorizontallyFunctor::VisitLayerElement(LayerElement *layerEleme
         else if (layerElement->GetScoreDefRole() == SCOREDEF_OSSIA)
             type = ALIGNMENT_SCOREDEF_OSSIA_CLEF;
         else {
-            type = ALIGNMENT_CLEF;
+            type = vrv_cast<Clef *>(layerElement)->IsAfterGraceNote() ? ALIGNMENT_CLEF_AFTER_GRACE : ALIGNMENT_CLEF;
         }
     }
     else if (layerElement->Is(KEYSIG)) {

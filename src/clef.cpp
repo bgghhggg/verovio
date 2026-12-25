@@ -125,6 +125,29 @@ int Clef::GetClefLocOffset() const
     return offset;
 }
 
+bool Clef::IsAfterGraceNote() const
+{
+    // The next thing in the layer on that side, whatever beam or tuplet it is in, other clefs passed over
+    ClassIdsComparison isEvent({ CHORD, MREST, MSPACE, NOTE, REST, SPACE });
+    auto isGrace = [this, &isEvent](bool before) {
+        const Object *child = this;
+        const Object *parent = this->GetParent();
+        while (parent && !parent->Is(STAFF)) {
+            const Object *sibling = child;
+            while ((sibling = before ? parent->GetPrevious(sibling) : parent->GetNext(sibling))) {
+                const Object *event = isEvent(sibling)
+                    ? sibling
+                    : sibling->FindDescendantByComparison(&isEvent, UNLIMITED_DEPTH, before ? BACKWARD : FORWARD);
+                if (event) return vrv_cast<const LayerElement *>(event)->IsGraceNote();
+            }
+            child = parent;
+            parent = parent->GetParent();
+        }
+        return false;
+    };
+    return isGrace(true) && !isGrace(false);
+}
+
 //----------------------------------------------------------------------------
 // Static methods for Clef
 //----------------------------------------------------------------------------
@@ -132,7 +155,8 @@ int Clef::GetClefLocOffset() const
 char32_t Clef::GetClefGlyph(const data_NOTATIONTYPE notationtype) const
 {
     const Resources *resources = this->GetDocResources();
-    const bool clefChange = (this->GetAlignment() && (this->GetAlignment()->GetType() == ALIGNMENT_CLEF));
+    const bool clefChange = (this->GetAlignment()
+        && this->GetAlignment()->IsOfType({ ALIGNMENT_CLEF, ALIGNMENT_CLEF_AFTER_GRACE }));
     if (!resources) return 0;
 
     // If there is glyph.num, prioritize it

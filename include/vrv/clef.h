@@ -71,6 +71,12 @@ public:
      */
     int GetClefLocOffset() const;
 
+    /**
+     * Return true if the clef follows a grace note in its layer (and none follows it): it is then drawn after the grace
+     * notes of that time, where a clef is otherwise drawn before them.
+     */
+    bool IsAfterGraceNote() const;
+
     //----------------//
     // Static methods //
     //----------------//

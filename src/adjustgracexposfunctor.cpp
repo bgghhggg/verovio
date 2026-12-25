@@ -27,6 +27,7 @@ AdjustGraceXPosFunctor::AdjustGraceXPosFunctor(Doc *doc) : DocFunctor(doc)
     m_graceCumulatedXShift = 0;
     m_isGraceAlignment = false;
     m_rightDefaultAlignment = NULL;
+    m_rightClefAlignment = NULL;
 }
 
 FunctorCode AdjustGraceXPosFunctor::VisitAlignment(Alignment *alignment)
@@ -37,6 +38,7 @@ FunctorCode AdjustGraceXPosFunctor::VisitAlignment(Alignment *alignment)
         if (alignment->GetGraceAligners().empty()) {
             // We store the default alignment before we hit the grace alignment
             if (alignment->GetType() == ALIGNMENT_DEFAULT) m_rightDefaultAlignment = alignment;
+            if (alignment->GetType() == ALIGNMENT_CLEF_AFTER_GRACE) m_rightClefAlignment = alignment;
             return FUNCTOR_SIBLINGS;
         }
         assert(alignment->GetType() == ALIGNMENT_GRACENOTE);
@@ -85,6 +87,15 @@ FunctorCode AdjustGraceXPosFunctor::VisitAlignment(Alignment *alignment)
                     BARLINE_REFERENCES, minLeft, maxRight, exclude);
                 if (minLeft != -VRV_UNSET)
                     graceMaxPos = minLeft - m_doc->GetLeftMargin(NOTE) * m_doc->GetDrawingUnit(75);
+            }
+
+            // A clef that follows the grace notes stands between them and the next note
+            if (m_rightClefAlignment && (m_rightClefAlignment->GetTime() == alignment->GetTime())) {
+                int minLeft, maxRight;
+                m_rightClefAlignment->GetLeftRight(n, minLeft, maxRight);
+                if (minLeft != -VRV_UNSET) {
+                    graceMaxPos = std::min(graceMaxPos, minLeft - m_doc->GetDrawingUnit(75));
+                }
             }
 
             m_graceMaxPos = graceMaxPos;
@@ -202,6 +213,7 @@ FunctorCode AdjustGraceXPosFunctor::VisitMeasure(Measure *measure)
 {
     measure->m_measureAligner.PushAlignmentsRight();
     m_rightDefaultAlignment = NULL;
+    m_rightClefAlignment = NULL;
 
     // We process it backward because we want to get the rightDefaultAlignment
     const bool previousDirection = this->SetDirection(BACKWARD);
@@ -215,6 +227,7 @@ FunctorCode AdjustGraceXPosFunctor::VisitMeasure(Measure *measure)
 
     measure->m_measureAligner.PushAlignmentsRight();
     m_rightDefaultAlignment = NULL;
+    m_rightClefAlignment = NULL;
 
     m_staffNs = staffNsReversed;
     m_measureTieEndpoints = measure->GetInternalTieEndpoints();

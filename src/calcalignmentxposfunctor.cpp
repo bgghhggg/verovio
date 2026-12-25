@@ -143,7 +143,8 @@ FunctorCode CalcAlignmentXPosFunctor::VisitAlignment(Alignment *alignment)
     }
 
     // Do not use clef change and gracenote alignment as reference since these are not aligned at this stage
-    if (!alignment->IsOfType({ ALIGNMENT_CLEF, ALIGNMENT_GRACENOTE })) m_lastNonTimestamp = alignment;
+    if (!alignment->IsOfType({ ALIGNMENT_CLEF, ALIGNMENT_GRACENOTE, ALIGNMENT_CLEF_AFTER_GRACE }))
+        m_lastNonTimestamp = alignment;
 
     return FUNCTOR_CONTINUE;
 }

@@ -69,6 +69,8 @@ private:
     MeasureTieEndpoints m_measureTieEndpoints;
     // The right ALIGNMENT_DEFAULT (if any)
     Alignment *m_rightDefaultAlignment;
+    // The clef that follows the grace notes (if any)
+    Alignment *m_rightClefAlignment;
 };
 
 } // namespace vrv

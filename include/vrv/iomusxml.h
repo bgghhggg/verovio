@@ -236,6 +236,7 @@ namespace musicxml {
         int m_scoreOnset; // the score position of clef change
         bool m_afterBarline = false; // musicXML attribute
         LayerElement *m_nextGrace = NULL; // the grace note (or chord) the clef is written before, if any
+        bool m_afterOpeningGrace = false; // between the grace notes that open a measure and their note (then m_nextGrace)
     };
 
     struct OpenDashes {
@@ -719,7 +720,7 @@ private:
     std::vector<std::pair<int, ControlElement *>> m_controlElements;
     /* stack of clef changes to be inserted to all layers of a given staff */
     std::deque<musicxml::ClefChange> m_clefChangeQueue;
-    /* the layer in which a clef change was just read before a grace note */
+    /* the layer in which a clef change was just read before a grace note, or after one that opens the measure */
     Layer *m_clefBeforeGraceLayer = NULL;
     /* stack of new arpeggios that get more notes added. */
     std::vector<std::pair<Arpeg *, musicxml::OpenArpeggio>> m_ArpeggioStack;
