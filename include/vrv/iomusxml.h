@@ -235,6 +235,7 @@ namespace musicxml {
         Clef *m_clef;
         int m_scoreOnset; // the score position of clef change
         bool m_afterBarline = false; // musicXML attribute
+        LayerElement *m_nextGrace = NULL; // the grace note (or chord) the clef is written before, if any
     };
 
     struct OpenDashes {
@@ -388,6 +389,11 @@ private:
     Measure *FindMeasureByCount(int measureCount) const;
 
     /**
+     * Fill a layer that stops before its measure does with space, so that a clef put at its end stands at the barline
+     */
+    void FillLayerToMeasureEnd(Measure *measure, Layer *layer);
+
+    /**
      * Add clef changes to all layers of a given measure, staff, and time stamp
      */
     void AddClefs(Measure *measure, const musicxml::ClefChange &clefChange);
@@ -395,7 +401,8 @@ private:
     /**
      * Add clef as layer element to specified layer and #sameas clefs to previous layers, if needed
      */
-    void InsertClefToLayer(Staff *staff, Layer *layer, Clef *clef, int scoreOnSet);
+    void InsertClefToLayer(
+        Staff *staff, Layer *layer, Clef *clef, int scoreOnSet, LayerElement *nextGrace = NULL);
 
     /*
      * @name Helper function to insert clef into correct position in layer/other parent based on the insertAfter
@@ -663,6 +670,8 @@ private:
     std::map<Layer *, std::vector<LayerElement *>> m_elementStackMap;
     /* A maps of time stamps (score time) to indicate write pointer of a given layer */
     std::map<Layer *, int> m_layerEndTimes;
+    /* The divisions a given layer is counted in (they may differ from part to part) */
+    std::map<Layer *, int> m_layerPpq;
     std::map<Layer *, std::multimap<int, LayerElement *>> m_layerTimes;
     /* To remember layer of last element (note) to handle chords */
     Layer *m_prevLayer = NULL;
@@ -710,6 +719,8 @@ private:
     std::vector<std::pair<int, ControlElement *>> m_controlElements;
     /* stack of clef changes to be inserted to all layers of a given staff */
     std::deque<musicxml::ClefChange> m_clefChangeQueue;
+    /* the layer in which a clef change was just read before a grace note */
+    Layer *m_clefBeforeGraceLayer = NULL;
     /* stack of new arpeggios that get more notes added. */
     std::vector<std::pair<Arpeg *, musicxml::OpenArpeggio>> m_ArpeggioStack;
     /* a map for the measure counts storing the index of each measure created */

@@ -9,10 +9,14 @@
 
 //----------------------------------------------------------------------------
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <limits>
 #include <numeric>
 #include <regex>
 #include <sstream>
+#include <tuple>
 
 //----------------------------------------------------------------------------
 
@@ -199,6 +203,14 @@ Measure *MusicXmlInput::FindMeasureByCount(int measureCount) const
 
 void MusicXmlInput::ProcessClefChangeQueue(Section *section)
 {
+    // The clefs are queued as they are read, voice after voice: put them in by their time in the measure, or one read in a
+    // later voice for an earlier time would follow the other wherever both stand under the same note
+    std::stable_sort(m_clefChangeQueue.begin(), m_clefChangeQueue.end(),
+        [](const musicxml::ClefChange &first, const musicxml::ClefChange &second) {
+            return std::tie(first.m_measureCount, first.m_scoreOnset)
+                < std::tie(second.m_measureCount, second.m_scoreOnset);
+        });
+
     while (!m_clefChangeQueue.empty()) {
         musicxml::ClefChange clefChange = m_clefChangeQueue.front();
         m_clefChangeQueue.pop_front();
@@ -230,13 +242,13 @@ void MusicXmlInput::ProcessClefChangeQueue(Section *section)
                 this->AddClefs(currentMeasure, clefChange);
             }
             else {
-                // For previous measure we need to make sure that clef is set at the end, so pass high duration value
-                // (since it won't matter there) and set measureCount to -1, since it doesn't matter as well
-                int steps = 1;
-                for (int &num : m_meterCount) steps += num;
-                const int endDuration = 4 * m_ppq * steps / m_meterUnit;
+                // For previous measure we need to make sure that clef is set at the end, so pass the highest time there is
+                // and set measureCount to -1, since it doesn't matter. (The time was reckoned from the divisions and the
+                // meter as they stood after the last part was read, so with other divisions in this part, or a shorter
+                // meter at the end of the piece, the clef landed in the middle of the bar.)
+                this->FillLayerToMeasureEnd(previousMeasure, previousLayer);
                 musicxml::ClefChange previousClefChange(
-                    -1, previousStaff, previousLayer, clefChange.m_clef, endDuration, false);
+                    -1, previousStaff, previousLayer, clefChange.m_clef, std::numeric_limits<int>::max(), false);
                 this->AddClefs(previousMeasure, previousClefChange);
             }
         }
@@ -244,6 +256,37 @@ void MusicXmlInput::ProcessClefChangeQueue(Section *section)
             this->AddClefs(currentMeasure, clefChange);
         }
     }
+}
+
+void MusicXmlInput::FillLayerToMeasureEnd(Measure *measure, Layer *layer)
+{
+    // The length of a layer in quarters: every part counts in divisions of its own
+    auto quarters = [this](Layer *timedLayer) {
+        if (!m_layerEndTimes.contains(timedLayer) || !m_layerPpq.contains(timedLayer)) return 0.0;
+        return (double)m_layerEndTimes.at(timedLayer) / m_layerPpq.at(timedLayer);
+    };
+    const double layerEnd = quarters(layer);
+    if (layerEnd <= 0.0) return;
+    // A sign for a whole measure has no room after it to be filled
+    for (Object *child : layer->GetChildren()) {
+        if (child->IsAnyOf(std::array{ MREST, MRPT, MRPT2, MSPACE, MULTIREST, MULTIRPT })) return;
+    }
+
+    double measureEnd = 0.0;
+    for (Object *object : measure->FindAllDescendantsByType(LAYER, false)) {
+        measureEnd = std::max(measureEnd, quarters(vrv_cast<Layer *>(object)));
+    }
+    const int ppq = m_layerPpq.at(layer);
+    const int gap = (int)std::lround((measureEnd - layerEnd) * ppq);
+    if (gap <= 0) return;
+
+    // Everything is read by now: the stack is the last measure's, and the divisions the last part's
+    m_elementStackMap[layer] = {};
+    const int lastPpq = m_ppq;
+    m_ppq = ppq;
+    this->FillSpace(layer, gap, false, m_layerEndTimes.at(layer));
+    m_ppq = lastPpq;
+    m_layerEndTimes[layer] += gap;
 }
 
 void MusicXmlInput::AddClefs(Measure *measure, const musicxml::ClefChange &clefChange)
@@ -259,7 +302,8 @@ void MusicXmlInput::AddClefs(Measure *measure, const musicxml::ClefChange &clefC
             }
         }
         else if (idx != -1) {
-            this->InsertClefToLayer(clefChange.m_staff, clefChange.m_layer, clefChange.m_clef, clefChange.m_scoreOnset);
+            this->InsertClefToLayer(clefChange.m_staff, clefChange.m_layer, clefChange.m_clef, clefChange.m_scoreOnset,
+                clefChange.m_nextGrace);
         }
         else {
             // If staff doesn't have fitting layer for the clef but has layer with mSpace - this should be a case with
@@ -284,11 +328,29 @@ void MusicXmlInput::AddClefs(Measure *measure, const musicxml::ClefChange &clefC
     }
 }
 
-void MusicXmlInput::InsertClefToLayer(Staff *staff, Layer *layer, Clef *clef, int scoreOnset)
+void MusicXmlInput::InsertClefToLayer(
+    Staff *staff, Layer *layer, Clef *clef, int scoreOnset, LayerElement *nextGrace)
 {
     // Since AddClef handles #sameas clef only for the future layers, we need to check any previous existing layers for
     // the same staff to see if we need to insert #sameas clef to them.
     ListOfObjects staffLayers = staff->FindAllDescendantsByType(LAYER, false);
+
+    // Only the clef itself is drawn, not its #sameas. Where its layer holds a note through that time (or has stopped
+    // before it), the clef would be drawn after that note, so late (or early) for the other layers: put it in a layer
+    // where something does end at that time
+    auto endsAtOnset = [this, scoreOnset](Layer *timedLayer) {
+        return m_layerTimes.contains(timedLayer) && m_layerTimes.at(timedLayer).contains(scoreOnset);
+    };
+    if (scoreOnset && !nextGrace && !endsAtOnset(layer)) {
+        for (Object *object : staffLayers) {
+            Layer *otherLayer = vrv_cast<Layer *>(object);
+            if (endsAtOnset(otherLayer)) {
+                layer = otherLayer;
+                break;
+            }
+        }
+    }
+
     for (const auto &listLayer : staffLayers) {
         Layer *otherLayer = vrv_cast<Layer *>(listLayer);
         if (m_layerTimes.find(otherLayer) == m_layerTimes.end()) continue;
@@ -308,6 +370,17 @@ void MusicXmlInput::InsertClefToLayer(Staff *staff, Layer *layer, Clef *clef, in
         if (!scoreOnset) {
             this->InsertClefIntoObject(start->second, clefToAdd, otherLayer, scoreOnset, false);
         }
+        // Grace notes are noted down under the time of the note they belong to, where the clef would go after them:
+        // one written before them is put before the first of them
+        else if (nextGrace && (listLayer == layer)) {
+            // and before the beam they open, not in it
+            Object *target = nextGrace;
+            while (target->GetParent()->IsAnyOf(std::array{ BEAM, TUPLET })
+                && (target->GetParent()->GetChildIndex(target) == 0)) {
+                target = target->GetParent();
+            }
+            this->InsertClefIntoObject(target, clefToAdd, otherLayer, scoreOnset, false);
+        }
         else {
             // If corresponding time couldn't be found (i.e. it's higher than any other duration in the layer) - add
             // clef to the end of the layer
@@ -320,7 +393,9 @@ void MusicXmlInput::InsertClefToLayer(Staff *staff, Layer *layer, Clef *clef, in
                 const int actualScoreOnSet = start->first;
                 auto end = m_layerTimes.at(otherLayer).upper_bound(actualScoreOnSet);
                 LayerElement *layerElement = (--end)->second;
-                this->InsertClefIntoObject(layerElement, clefToAdd, otherLayer, scoreOnset, true);
+                // Note it down under the time of that element, not its own: a second clef under the same note then goes
+                // after the first, where it would find the note again and be put in front of it
+                this->InsertClefIntoObject(layerElement, clefToAdd, otherLayer, actualScoreOnSet, true);
             }
         }
     }
@@ -343,7 +418,10 @@ void MusicXmlInput::InsertClefIntoObject(
             child = parent;
             parent = parent->GetParent();
         }
-        if (parent) this->InsertClefIntoObject(parent, clef, child, insertAfter);
+        if (!parent) return;
+        this->InsertClefIntoObject(parent, clef, child, insertAfter);
+        // Also inside a beam or a tuplet: a clef not noted down there would be missed by the next one
+        if (insertAfter) m_layerTimes.at(layer).emplace(scoreOnset, clef);
     }
 }
 
@@ -450,7 +528,7 @@ void MusicXmlInput::AddLayerElement(Layer *layer, LayerElement *element, int dur
     int currTime = 0;
     if (m_layerEndTimes.contains(layer)) currTime = m_layerEndTimes.at(layer);
     if ((layer->GetChildren().size() == 0 && m_durTotal > 0) || currTime < m_durTotal) {
-        this->FillSpace(layer, m_durTotal - currTime, true);
+        this->FillSpace(layer, m_durTotal - currTime, true, currTime);
     }
 
     if (m_elementStackMap.at(layer).empty()) {
@@ -463,6 +541,15 @@ void MusicXmlInput::AddLayerElement(Layer *layer, LayerElement *element, int dur
     if (!element->GetParent()) return;
 
     m_layerEndTimes[layer] = m_durTotal + duration;
+    m_layerPpq[layer] = m_ppq;
+    if ((m_clefBeforeGraceLayer == layer) && element->IsAnyOf(std::array{ CHORD, NOTE })) {
+        for (auto &clefChange : m_clefChangeQueue) {
+            if ((clefChange.m_layer == layer) && (clefChange.m_scoreOnset == m_durTotal) && !clefChange.m_nextGrace) {
+                clefChange.m_nextGrace = element;
+            }
+        }
+        m_clefBeforeGraceLayer = NULL;
+    }
     // A tremolo is a wrapper like a beam: added with no duration of its own, it would be filed as ending where its
     // note starts, and a clef written before that note was put after the tremolo, so after the note.
     if (!element->IsAnyOf(std::array{ BEAM, TUPLET, BTREM, FTREM })) {
@@ -565,13 +652,15 @@ void MusicXmlInput::FillSpace(Layer *layer, int dur, bool withClefs, int offset)
 
     // Split spaces to take into account pending clef changes in that layer
     if (withClefs && !m_clefChangeQueue.empty()) {
+        // The clefs' times are counted from the start of the measure, the space to be filled from the offset
         std::list<int> durs;
         int processed = 0;
         for (auto &clefChange : m_clefChangeQueue) {
             if (clefChange.m_layer != layer) continue;
-            if (clefChange.m_scoreOnset < dur) {
-                durs.push_back(clefChange.m_scoreOnset - processed);
-                processed = clefChange.m_scoreOnset;
+            const int clefTime = clefChange.m_scoreOnset - offset;
+            if ((clefTime > processed) && (clefTime < dur)) {
+                durs.push_back(clefTime - processed);
+                processed = clefTime;
             }
         }
         if (processed > 0 && processed < dur) {
@@ -581,7 +670,7 @@ void MusicXmlInput::FillSpace(Layer *layer, int dur, bool withClefs, int offset)
             int processed = 0;
             for (auto durList : durs) {
                 // Call it recursively with split durations and the processed offset
-                this->FillSpace(layer, durList, false, processed);
+                this->FillSpace(layer, durList, false, offset + processed);
                 processed += durList;
             }
             return;
@@ -2148,6 +2237,9 @@ void MusicXmlInput::ReadMusicXmlBackup(pugi::xml_node node, Measure *measure, co
     assert(node);
     assert(measure);
 
+    // A clef change read at the end of a voice stays with that voice, not with the next one
+    m_clefChanged = 0;
+
     m_durTotal -= node.child("duration").text().as_int();
 
     m_isLayerInitialized = false;
@@ -2941,11 +3033,12 @@ void MusicXmlInput::ReadMusicXmlNote(
     // If we just had a clef change, make sure it points to the correct layer
     if (m_clefChanged && !m_clefChangeQueue.empty()) {
         size_t limit = std::min(size_t(m_clefChanged), m_clefChangeQueue.size());
-        auto endIt = m_clefChangeQueue.begin() + limit;
-        // Adjust all clefs in the queue
-        for (auto it = m_clefChangeQueue.begin(); it != endIt; ++it) {
+        // Adjust the clefs read since the last note: they are the last ones in the queue, which holds the whole score's
+        for (auto it = m_clefChangeQueue.end() - limit; it != m_clefChangeQueue.end(); ++it) {
             it->m_layer = layer;
         }
+        // A clef written before a grace note: AddLayerElement notes down the grace note it stands before
+        if (node.child("grace") && !node.child("chord")) m_clefBeforeGraceLayer = layer;
     }
     m_clefChanged = 0;
 
