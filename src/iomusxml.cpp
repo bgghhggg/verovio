@@ -4518,8 +4518,9 @@ void MusicXmlInput::ReadMusicXmlTies(const pugi::xml_node &node, Layer *layer, N
             // set startid to the current note and set second timestamp (endpoint) right away, since we're going to link
             // <lv> not to another element, but to timestamp
             lv->SetStartid("#" + note->GetID());
-            double tstamp = std::min(static_cast<double>(m_layerEndTimes[layer]), m_durTotal + 2.0);
-            tstamp = std::max(tstamp, m_durTotal + 1.25);
+            // m_durTotal counts divisions, so the two lengths (in quarters) are turned into divisions too
+            double tstamp = std::min(static_cast<double>(m_layerEndTimes[layer]), m_durTotal + 2.0 * m_ppq);
+            tstamp = std::max(tstamp, m_durTotal + 1.25 * m_ppq);
             lv->SetTstamp2({ 0, tstamp * (double)m_meterUnit / (4.0 * m_ppq) + 1 });
         }
     }
