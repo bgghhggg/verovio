@@ -962,20 +962,38 @@ std::pair<Point, Point> Slur::CalcEndPoints(const Doc *doc, const Staff *staff, 
         }
     }
     if (spanningType == SPANNING_END) {
+        // The slur starts again beside the staff it was given, which is the one it began on when nothing stands between
+        // the start of the system and its last note. A slur that ends on another staff then fell through the notes from
+        // one staff to the other: it starts beside the staff of its end instead, unless it has notes to pass on the
+        // given staff first, on the side it curves to
+        int endStaffTop = staffTop;
+        int endStaffBottom = staffBottom;
+        int endPitchDiff = pitchDiff;
+        const Staff *endStaff = end->GetAncestorStaff(RESOLVE_CROSS_STAFF, false);
+        if (!end->Is(TIMESTAMP_ATTR) && endStaff && (endStaff->GetN() != staff->GetN())) {
+            const bool isOnCurveSide
+                = this->HasEndpointAboveEnd() ? (endStaff->GetN() < staff->GetN()) : (endStaff->GetN() > staff->GetN());
+            if (isOnCurveSide || this->CollectSpannedElements(staff, x1, x2).elements.empty()) {
+                endStaffTop = endStaff->GetDrawingY();
+                endStaffBottom = endStaffTop - doc->GetDrawingStaffSize(endStaff->m_drawingStaffSize);
+                // Places on two staves cannot be compared
+                endPitchDiff = 0;
+            }
+        }
         if (isSshaped != this->HasEndpointAboveEnd()) {
-            y1 = staffTop + unit;
+            y1 = endStaffTop + unit;
             if (this->ConsiderMelodicDirection()) {
-                y1 = std::max(staffTop, y2);
-                y1 -= pitchDiff * unit / 2;
-                y1 = std::max(staffTop, y1);
+                y1 = std::max(endStaffTop, y2);
+                y1 -= endPitchDiff * unit / 2;
+                y1 = std::max(endStaffTop, y1);
             }
         }
         else {
-            y1 = staffBottom - unit;
+            y1 = endStaffBottom - unit;
             if (this->ConsiderMelodicDirection()) {
-                y1 = std::min(staffBottom, y2);
-                y1 -= pitchDiff * unit / 2;
-                y1 = std::min(staffBottom, y1);
+                y1 = std::min(endStaffBottom, y2);
+                y1 -= endPitchDiff * unit / 2;
+                y1 = std::min(endStaffBottom, y1);
             }
         }
         // Make sure that broken slurs do not look like ties
